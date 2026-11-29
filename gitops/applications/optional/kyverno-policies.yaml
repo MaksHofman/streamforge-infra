@@ -1,0 +1,37 @@
+# Optional: applies the Kyverno ClusterPolicies from security/policies.
+# Requires the kyverno Application to be installed first. Argo CD retries until the
+# Policy CRD is available. Policies are in Audit mode and do not block workloads.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: kyverno-policies
+    app.kubernetes.io/part-of: streamforge
+    app.kubernetes.io/component: security
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/MaksHofman/streamforge-infra.git
+    targetRevision: main
+    path: security/policies
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m

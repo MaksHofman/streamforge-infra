@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: streamforge-root
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: streamforge-root
+    app.kubernetes.io/part-of: streamforge
+    app.kubernetes.io/component: gitops
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    # Bootstrap entry point. Everything below it is reconciled by Argo CD.
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/MaksHofman/streamforge-infra.git
+    targetRevision: main
+    path: gitops/applications
+    # Keep the optional platform components opt-in.
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
