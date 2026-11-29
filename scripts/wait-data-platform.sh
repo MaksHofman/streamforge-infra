@@ -30,7 +30,7 @@ kubectl -n kafka wait --for=create kafkatopic/orders --timeout=300s >/dev/null
 kubectl -n kafka wait --for=condition=Ready kafkatopic/orders --timeout=300s >/dev/null || true
 
 log "waiting for CloudNativePG operator and PostgreSQL"
-kubectl -n cnpg-system rollout status deploy/cnpg-cloudnative-pg --timeout=300s
+kubectl -n cnpg-system rollout status deploy/cloudnative-pg --timeout=300s
 kubectl -n database wait --for=condition=Ready cluster/streamforge-pg --timeout=300s
 
 log "waiting for SeaweedFS all-in-one"
