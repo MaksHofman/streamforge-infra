@@ -1,0 +1,25 @@
+# Local runtime and tooling artifacts
+.DS_Store
+Thumbs.db
+*.log
+
+# Rendered Helm output
+rendered.yaml
+helm/streamforge-app/charts/
+
+# Local environment and secrets
+.env
+.env.*
+secrets/
+*.secret.yaml
+
+# Terraform (cloud/ is design-only, but keep state out of Git anyway)
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.orig
+
+# Editors
+.idea/
+.vscode/
+*.swp

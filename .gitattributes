@@ -1,0 +1,11 @@
+# Normalize line endings so manifests and scripts behave the same on Windows and Linux.
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+Makefile text eol=lf
+
+*.png binary
+*.gif binary
+*.jpg binary
