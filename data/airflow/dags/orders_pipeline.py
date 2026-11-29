@@ -12,6 +12,7 @@ The DAG is intentionally manual (schedule=None). Trigger it with:
 from __future__ import annotations
 
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -47,6 +48,12 @@ S3_BUCKET = os.getenv("S3_BUCKET", "streamforge")
 TEMPLATE_PATH = Path(__file__).with_name("spark_application_template.yaml")
 
 
+def sanitize_run_id(run_id: str) -> str:
+    """Make an Airflow run id safe for Kubernetes names and S3 prefixes."""
+    cleaned = re.sub(r"[^a-z0-9-]+", "-", run_id.lower()).strip("-")
+    return cleaned[:40]
+
+
 def _spark_api():
     k8s_config.load_incluster_config()
     return k8s_client.CustomObjectsApi()
@@ -63,7 +70,7 @@ def _get_application(api, name: str) -> dict:
 
 
 def submit_spark(**context) -> None:
-    run_id = context["ts_nodash"]
+    run_id = sanitize_run_id(context["run_id"])
     name = f"orders-to-s3-{run_id}".lower()
     manifest = yaml.safe_load(TEMPLATE_PATH.read_text().replace("{{ run_id }}", run_id))
     manifest["metadata"]["name"] = name
@@ -100,7 +107,7 @@ def submit_spark(**context) -> None:
 
 
 def validate_s3(**context) -> None:
-    run_id = context["ts_nodash"]
+    run_id = sanitize_run_id(context["run_id"])
     s3 = boto3.client(
         "s3",
         endpoint_url=S3_ENDPOINT,
@@ -136,11 +143,12 @@ with DAG(
         "retries": 1,
         "retry_delay": timedelta(minutes=1),
     },
+    user_defined_macros={"sanitize_run_id": sanitize_run_id},
     tags=["streamforge", "data"],
 ) as dag:
     generate_orders = KubernetesPodOperator(
         task_id="generate_orders",
-        name="generate-orders-{{ ts_nodash | lower }}",
+        name="generate-orders-{{ sanitize_run_id(run_id) }}",
         namespace="airflow",
         image=EVENTS_IMAGE,
         image_pull_policy="IfNotPresent",
@@ -155,7 +163,7 @@ with DAG(
             "--rate",
             "100",
             "--run-id",
-            "{{ ts_nodash }}",
+            "{{ sanitize_run_id(run_id) }}",
         ],
         service_account_name="airflow-worker",
         container_resources=k8s_client.V1ResourceRequirements(
