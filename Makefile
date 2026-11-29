@@ -86,7 +86,7 @@ data-preflight: ## Check memory, disk, Kubernetes version and data images
 data-secrets: ## Create local data-platform secrets (never in Git)
 	bash ./scripts/data-secrets.sh
 
-data-up: ## Bring up Kafka, PostgreSQL, S3, Spark Operator and Kafka UI
+data-up: ## Bring up Kafka, PostgreSQL, S3, Spark, Airflow and Kafka UI
 	PROFILE=$(PROFILE) bash ./scripts/data-up.sh
 
 data-down: ## Remove data Applications but keep PVCs/namespaces

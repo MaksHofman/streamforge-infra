@@ -385,6 +385,8 @@ Deliberately reproducible exercises, documented in [docs/troubleshooting.md](doc
 | 12 | Run a Spark job with a missing connector or too little memory | SparkApplication diagnosis |
 | 13 | Use a wrong S3 endpoint or bucket | object-store debugging |
 | 14 | Trigger the pipeline with an empty topic | fail-on-empty validation |
+| 15 | Pull a missing data image tag | image publication and provenance |
+| 16 | Run a manual DAG with `ts_nodash` | Airflow templating and executor state |
 
 Each runbook follows the same structure: **Symptom → Detection → Diagnosis → Resolution → Prevention**.
 
