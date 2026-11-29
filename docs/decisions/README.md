@@ -16,3 +16,4 @@ consequences. Status values:
 | [0005](0005-argocd-app-of-apps.md) | Use Argo CD with an app-of-apps model | Accepted |
 | [0006](0006-shared-ci-workflows.md) | Share CI logic through reusable workflows | Accepted |
 | [0007](0007-kube-state-metrics-observability.md) | Observe workload health through kube-state-metrics | Accepted |
+| [0009](0009-pin-kubernetes-1-35.md) | Pin the local cluster to Kubernetes 1.35.5 | Accepted |

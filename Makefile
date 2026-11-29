@@ -10,7 +10,7 @@ RELEASE ?= streamforge-app
 
 .DEFAULT_GOAL := help
 
-.PHONY: help bootstrap cluster-up cluster-down argocd-install status logs \
+.PHONY: help bootstrap cluster-recreate cluster-up cluster-down argocd-install status logs \
 	app-port-forward argocd-port-forward lint template validate teardown
 
 help: ## Show available targets
@@ -25,6 +25,11 @@ cluster-up: ## Create the kind cluster only
 
 cluster-down: ## Delete the kind cluster
 	kind delete cluster --name $(CLUSTER_NAME)
+
+cluster-recreate: ## Recreate the cluster on the pinned Kubernetes version
+	$(MAKE) cluster-down
+	$(MAKE) cluster-up
+	$(MAKE) bootstrap
 
 argocd-install: ## Install Argo CD into an existing cluster
 	kubectl create namespace $(ARGOCD_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
