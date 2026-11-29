@@ -10,3 +10,13 @@ resources:
     cpu: 500m
     # Strimzi uses -XX:MaxRAMPercentage=20; 256Mi was too small (OOM).
     memory: 1Gi
+livenessProbe:
+  initialDelaySeconds: 30
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 5
+readinessProbe:
+  initialDelaySeconds: 15
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 5
