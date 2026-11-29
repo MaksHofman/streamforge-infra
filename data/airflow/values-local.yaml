@@ -19,6 +19,20 @@ flower:
 
 data:
   metadataSecretName: airflow-metadata
+
+# Argo CD does not execute Helm hook resources, so let it apply these Jobs as
+# normal manifests. The Airflow init containers wait for the migration table.
+migrateDatabaseJob:
+  useHelmHooks: false
+createUserJob:
+  useHelmHooks: false
+  defaultUser:
+    role: Admin
+    username: admin
+    email: admin@example.com
+    firstName: admin
+    lastName: user
+    password: admin
 fernetKeySecretName: airflow-fernet-key
 apiSecretKeySecretName: airflow-api-secret-key
 jwtSecretName: airflow-jwt-secret
