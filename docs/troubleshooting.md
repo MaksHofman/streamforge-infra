@@ -244,6 +244,44 @@ See [security/README.md](../security/README.md).
 
 ---
 
+## 9. Grafana OOMKilled after enabling the dashboard
+
+**Symptom.** Grafana is in `CrashLoopBackOff`, the UI is unavailable, but Prometheus and the workload
+remain healthy.
+
+**Detection.**
+
+```bash
+kubectl -n monitoring get pods
+kubectl -n monitoring get pod -l app.kubernetes.io/name=grafana \
+  -o jsonpath='{range .items[*]}{.metadata.name}{"  "}{.status.containerStatuses[?(@.name=="grafana")].lastState.terminated.reason}{" exit="}{.status.containerStatuses[?(@.name=="grafana")].lastState.terminated.exitCode}{"\n"}{end}'
+```
+
+Output:
+
+```text
+kube-prometheus-stack-grafana-...   OOMKilled exit=137
+```
+
+**Diagnosis.** The container exceeded its memory limit during startup. The local values file set a
+256 Mi limit; Grafana 13 with the default plugin set and the provisioned dashboard exceeds it before the
+HTTP server becomes ready.
+
+**Resolution.** Raise the limit in
+[`observability/kube-prometheus-stack/values-local.yaml`](../observability/kube-prometheus-stack/values-local.yaml)
+to `512Mi`, commit, and let Argo CD roll the Deployment. Verify:
+
+```bash
+kubectl -n monitoring rollout status deploy/kube-prometheus-stack-grafana --timeout=300s
+curl -s localhost:3000/api/health   # after port-forward
+```
+
+**Prevention.** Size limits from observed usage with headroom. The workload-level
+`StreamForgeHighMemoryUsage` rule covers the app; for platform components, keep the bundled
+kube-prometheus-stack alerts enabled and watch `KubeContainerWaiting`/restart metrics.
+
+---
+
 ## Diagnostic cheat sheet
 
 | Question | Command |

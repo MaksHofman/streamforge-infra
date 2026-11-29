@@ -27,7 +27,9 @@ grafana:
       memory: 128Mi
     limits:
       cpu: 250m
-      memory: 256Mi
+      # Grafana 13 with the default plugin set exceeds 256Mi during startup and is
+      # OOMKilled. 512Mi leaves headroom for the provisioned dashboard.
+      memory: 512Mi
 
 alertmanager:
   enabled: true
