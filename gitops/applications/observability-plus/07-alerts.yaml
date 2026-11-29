@@ -14,8 +14,6 @@ spec:
     repoURL: https://github.com/MaksHofman/streamforge-infra.git
     targetRevision: main
     path: observability/alerts
-    directory:
-      recurse: false
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
