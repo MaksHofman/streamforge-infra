@@ -80,8 +80,8 @@ Browser / curl → kubectl port-forward → Service (ClusterIP) → Deployment P
 This table distinguishes what exists from what is planned. Nothing below is claimed as running unless it
 is implemented as code in this repository.
 
-**Legend:** ✅ implemented and validated statically · ⚙️ optional, opt-in component · 📄 design
-documentation only · ❌ not implemented.
+**Legend:** ✅ implemented · ⚙️ optional, opt-in component · 📄 design documentation only ·
+❌ not implemented. The core delivery path was verified live on 2026-11-29 — see below.
 
 | Area | Component | Status |
 |---|---|---|
@@ -101,6 +101,17 @@ documentation only · ❌ not implemented.
 | Monitoring stack install | Optional Argo CD Application for kube-prometheus-stack | ⚙️ [`gitops/applications/optional`](gitops/applications/optional) |
 | Policy engine install | Optional Argo CD Application for Kyverno | ⚙️ [`gitops/applications/optional`](gitops/applications/optional) |
 | Event pipeline | Kafka, Spark, object storage | ❌ Future extension, not implemented |
+
+### Live verification (2026-11-29)
+
+The core path was exercised on a real local kind cluster, not only validated statically:
+
+- Argo CD reported `streamforge-root` and `streamforge-app` as **Synced / Healthy**;
+- the workload reached `1/1 Running` and `curl /health` returned `{"status": "ok"}`;
+- deleting a Pod triggered Kubernetes self-healing;
+- scaling the Deployment to 3 outside Git was reverted to the committed value by Argo CD.
+
+Full commands and outputs: [docs/verification.md](docs/verification.md).
 
 ---
 
@@ -315,6 +326,7 @@ Each runbook follows the same structure: **Symptom → Detection → Diagnosis �
 | [docs/deployment-local.md](docs/deployment-local.md) | prerequisites, bootstrap, access, teardown, private registry |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | operational scenarios and diagnostic commands |
 | [docs/disaster-recovery.md](docs/disaster-recovery.md) | cluster loss, rollback, registry outage, rebuild |
+| [docs/verification.md](docs/verification.md) | live verification log with commands and outputs |
 | [docs/decisions/](docs/decisions/) | Architecture Decision Records (ADRs) |
 | [gitops/README.md](gitops/README.md) | app-of-apps model, sync policy, adding an environment |
 | [observability/README.md](observability/README.md) | stack install, dashboard, alert reference |
