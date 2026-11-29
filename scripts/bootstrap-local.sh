@@ -47,7 +47,9 @@ kubectl apply -f "$ROOT_DIR/infra/namespaces/streamforge.yaml"
 
 log "Argo CD: ${ARGOCD_NAMESPACE}"
 kubectl create namespace "$ARGOCD_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -n "$ARGOCD_NAMESPACE" -f "$ARGOCD_MANIFEST"
+# Server-side apply is required: the Argo CD CRDs exceed the client-side
+# last-applied-configuration annotation limit on re-apply.
+kubectl apply --server-side --force-conflicts -n "$ARGOCD_NAMESPACE" -f "$ARGOCD_MANIFEST"
 kubectl -n "$ARGOCD_NAMESPACE" rollout status deploy/argocd-server --timeout=300s
 kubectl wait --for=condition=Established crd/applications.argoproj.io --timeout=120s
 

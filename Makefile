@@ -28,7 +28,7 @@ cluster-down: ## Delete the kind cluster
 
 argocd-install: ## Install Argo CD into an existing cluster
 	kubectl create namespace $(ARGOCD_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
-	kubectl apply -n $(ARGOCD_NAMESPACE) -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+	kubectl apply --server-side --force-conflicts -n $(ARGOCD_NAMESPACE) -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 	kubectl -n $(ARGOCD_NAMESPACE) rollout status deploy/argocd-server --timeout=300s
 
 status: ## Show Argo CD applications, workload state and recent events
