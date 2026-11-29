@@ -120,6 +120,11 @@ Dashboard lookup:
 [{"uid":"streamforge-workload","title":"StreamForge / Workload Health","type":"dash-db"}]
 ```
 
+During verification the first Grafana pod was **OOMKilled** at the original 256 Mi memory limit
+(`exitCode: 137`). The limit was raised to 512 Mi, committed, and Argo CD rolled the Deployment; the new
+pod reached `3/3 Running` and the dashboard remained available. The incident is documented as
+[troubleshooting scenario 9](troubleshooting.md#9-grafana-oomkilled-after-enabling-the-dashboard).
+
 Prometheus checks:
 
 - all eight `StreamForge*` rules are loaded and `inactive` (`health: ok`) on a healthy workload;
