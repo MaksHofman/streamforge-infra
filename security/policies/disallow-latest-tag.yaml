@@ -1,7 +1,10 @@
-# Kyverno policy: images must use an explicit, immutable version tag.
+# Kyverno ValidatingPolicy (CEL): images must use an explicit, immutable version tag.
 # Audit mode: violations are reported, nothing is blocked.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+#
+# Kyverno v1.20 removed execution of the legacy kyverno.io/v1 ClusterPolicy type;
+# this policy uses the CEL-based policies.kyverno.io/v1 API instead.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: disallow-latest-tag
   annotations:
@@ -12,43 +15,23 @@ metadata:
       Containers must reference an explicit version tag. The latest tag is mutable and
       untagged images implicitly resolve to latest, so neither is accepted.
 spec:
-  validationFailureAction: Audit
-  background: true
-  rules:
-    - name: no-latest-tag
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-              namespaces:
-                - streamforge
-      validate:
-        message: "Image must not use the mutable :latest tag."
-        foreach:
-          - list: "request.object.spec.containers"
-            deny:
-              conditions:
-                any:
-                  - key: "{{ element.image }}"
-                    operator: Matches
-                    value: ":latest$"
-
-    - name: require-explicit-tag
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-              namespaces:
-                - streamforge
-      validate:
-        message: "Image must include an explicit tag, for example ghcr.io/org/app:0.1.0."
-        foreach:
-          - list: "request.object.spec.containers"
-            deny:
-              conditions:
-                any:
-                  - key: "{{ element.image }}"
-                    operator: Matches
-                    value: "^([a-z0-9-]+(\\.[a-z0-9-]+)+(:[0-9]+)?/)?([a-z0-9._-]+/)*[a-z0-9._-]+$"
+  validationActions:
+    - Audit
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: streamforge
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, !c.image.endsWith(':latest'))
+      message: "Image must not use the mutable :latest tag."
+    - expression: >-
+        object.spec.containers.all(c,
+        !c.image.matches('^([a-z0-9-]+([.][a-z0-9-]+)+(:[0-9]+)?/)?([a-z0-9._-]+/)*[a-z0-9._-]+$'))
+      message: "Image must include an explicit tag, for example ghcr.io/org/app:0.1.0."

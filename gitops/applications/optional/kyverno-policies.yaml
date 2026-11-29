@@ -1,6 +1,6 @@
-# Optional: applies the Kyverno ClusterPolicies from security/policies.
+# Optional: applies the Kyverno ValidatingPolicies (CEL) from security/policies.
 # Requires the kyverno Application to be installed first. Argo CD retries until the
-# Policy CRD is available. Policies are in Audit mode and do not block workloads.
+# ValidatingPolicy CRD is available. Policies are in Audit mode and do not block workloads.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

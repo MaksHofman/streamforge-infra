@@ -148,7 +148,7 @@ depend on application instrumentation.
 | Image build | non-root user, minimal base image, no shell tooling added |
 | Image publication | Trivy gate before push; immutable version tags |
 | Kubernetes workload | `runAsNonRoot`, numeric UID, `readOnlyRootFilesystem`, `allowPrivilegeEscalation: false`, `drop: ALL`, `seccompProfile: RuntimeDefault` |
-| Admission (optional) | Kyverno audit policies for root, tags, resources and privileged containers |
+| Admission (optional) | Kyverno `ValidatingPolicy` (CEL) in audit mode for root, tags, resources and privileged containers |
 | CI | least-privilege `permissions`, no cluster credentials, no image publication from infra CI |
 
 ## 4. Delivery sequence

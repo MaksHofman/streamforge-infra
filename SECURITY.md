@@ -35,7 +35,7 @@ practical and fixed on `main`.
 | Non-root workload | numeric UID, `runAsNonRoot`, read-only root filesystem, dropped capabilities |
 | Image scanning | Trivy CRITICAL gate before push to GHCR |
 | Configuration scanning | Trivy config HIGH/CRITICAL gate in infrastructure CI |
-| Admission policies | Kyverno audit policies for tags, root, limits and privileged mode |
+| Admission policies | Kyverno `ValidatingPolicy` (CEL) in audit mode for tags, root, limits and privileged mode |
 | Supply chain | immutable image tags; no `latest` in deployments |
 
 Known limitations are listed in [security/README.md](security/README.md) and

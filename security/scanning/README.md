@@ -62,5 +62,5 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
 
 1. Generate an SBOM (`--format cyclonedx`) and attach it to the release.
 2. Sign the image with cosign and store the signature in GHCR.
-3. Add a Kyverno `verifyImages` policy in Enforce mode.
+3. Add a Kyverno `ImageValidatingPolicy` in `Deny` mode.
 4. Run a scheduled scan of published tags and open an issue automatically when a new CRITICAL appears.

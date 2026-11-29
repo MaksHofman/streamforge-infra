@@ -1,7 +1,7 @@
-# Kyverno policy: Pods must declare that they run as a non-root user.
+# Kyverno ValidatingPolicy (CEL): Pods must declare that they run as a non-root user.
 # The streamforge-app chart sets pod-level runAsNonRoot: true.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-run-as-non-root
   annotations:
@@ -12,20 +12,21 @@ metadata:
       Containers running as root have unnecessary privileges. Pods in the streamforge
       namespace must set runAsNonRoot at the Pod level.
 spec:
-  validationFailureAction: Audit
-  background: true
-  rules:
-    - name: require-pod-level-run-as-non-root
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-              namespaces:
-                - streamforge
-      validate:
-        message: "Pods must set spec.securityContext.runAsNonRoot: true."
-        pattern:
-          spec:
-            securityContext:
-              runAsNonRoot: true
+  validationActions:
+    - Audit
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: streamforge
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        has(object.spec.securityContext) &&
+        has(object.spec.securityContext.runAsNonRoot) &&
+        object.spec.securityContext.runAsNonRoot == true
+      message: "Pods must set spec.securityContext.runAsNonRoot: true."

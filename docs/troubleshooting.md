@@ -237,7 +237,7 @@ Expected failures: `disallow-latest-tag`, `require-run-as-non-root`,
 `require-resource-requests-and-limits`.
 
 **Resolution.** Delete the test Pod. For a real workload, fix the manifest. Once audit results are
-clean, promote the policy to `validationFailureAction: Enforce`.
+clean, promote the ValidatingPolicy to `validationActions: [Deny, Audit]`.
 
 **Prevention.** Keep policies in Git, review audit reports, and promote only after a clean period.
 See [security/README.md](../security/README.md).

@@ -12,7 +12,7 @@ context, CI scans configuration, and Kyverno can enforce admission rules.
 | Pod hardening | `readOnlyRootFilesystem`, `allowPrivilegeEscalation: false`, `drop: [ALL]`, `seccompProfile: RuntimeDefault` | [Helm deployment](../helm/streamforge-app/templates/deployment.yaml) |
 | Image scanning | Trivy, CRITICAL gate before push, SARIF artifact | `streamforge-app` CI |
 | Config scanning | Trivy config, HIGH/CRITICAL gate | [.github/workflows/ci.yml](../.github/workflows/ci.yml) |
-| Admission | Kyverno audit policies | [policies/](policies/) |
+| Admission | Kyverno `ValidatingPolicy` (CEL), audit mode | [policies/](policies/) |
 | CI permissions | `contents: read`; `packages: write` only in the app publish job | workflows |
 | Secrets | none committed; pull secrets created imperatively | [deployment guide](../docs/deployment-local.md) |
 
@@ -25,12 +25,16 @@ context, CI scans configuration, and Kyverno can enforce admission rules.
 | [`require-resource-requests-and-limits`](policies/require-resource-limits.yaml) | CPU and memory requests and limits | high | predictable scheduling, no noisy-neighbour starvation |
 | [`disallow-privileged-containers`](policies/disallow-privileged-containers.yaml) | `privileged: true` denied | high | privileged containers approximate node-level access |
 
-All policies are scoped to the `streamforge` namespace and run with
-`validationFailureAction: Audit` and `background: true`.
+All policies use the CEL-based `policies.kyverno.io/v1` `ValidatingPolicy` API, are scoped to the
+`streamforge` namespace, and run with `validationActions: [Audit]` and `failurePolicy: Ignore`.
+
+**Why CEL policies:** Kyverno v1.20 removed execution of the legacy `kyverno.io/v1` `ClusterPolicy`
+type. The policies in this repository use the current `ValidatingPolicy` API so they keep working
+after the migration deadline.
 
 **Why audit mode first:** enforcement can break a deployment during development. Audit mode records
 violations in `PolicyReport` objects without blocking, so the baseline can be observed and cleaned before
-switching to `Enforce`. This is the recommended rollout path for admission policy.
+switching to `Deny`. This is the recommended rollout path for admission policy.
 
 ## Apply
 
@@ -49,7 +53,7 @@ kubectl apply -f policies/
 ## Inspect results
 
 ```bash
-kubectl get clusterpolicy
+kubectl get validatingpolicy
 kubectl get policyreport -A
 kubectl -n streamforge get policyreport -o yaml \
   | yq '.items[].results[] | select(.result=="fail") | {policy, rule, message, resources}'
@@ -64,14 +68,22 @@ kubectl -n streamforge get policyreport -o yaml | yq '.items[].results[] | selec
 kubectl -n streamforge delete pod bad-pod
 ```
 
+Verified locally on 2026-11-29 with Kyverno v1.20: `bad-pod` produced exactly three failures
+(`disallow-latest-tag`, `require-run-as-non-root`, `require-resource-requests-and-limits`), while the
+streamforge-app Deployment, ReplicaSet and Pod each reported `4 pass / 0 fail`.
+
 ## Promote a policy to Enforce
 
-After a clean audit period:
+After a clean audit period, change the actions so violations are blocked:
 
 ```yaml
 spec:
-  validationFailureAction: Enforce
+  validationActions:
+    - Deny
+    - Audit
 ```
+
+`Deny` blocks the admission request; keeping `Audit` preserves reporting. Change one policy at a time.
 
 Apply the change through Git and verify that a compliant rollout still succeeds:
 

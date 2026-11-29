@@ -1,8 +1,8 @@
-# Kyverno policy: every container must declare CPU and memory requests and limits.
-# Without them the scheduler cannot make good placement decisions and a noisy
-# container can starve the node.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+# Kyverno ValidatingPolicy (CEL): every container must declare CPU and memory
+# requests and limits. Without them the scheduler cannot make good placement
+# decisions and a noisy container can starve the node.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-resource-requests-and-limits
   annotations:
@@ -13,26 +13,26 @@ metadata:
       Every container must declare CPU and memory requests and limits. This keeps
       scheduling predictable and prevents one workload from exhausting the node.
 spec:
-  validationFailureAction: Audit
-  background: true
-  rules:
-    - name: require-cpu-and-memory
-      match:
-        any:
-          - resources:
-              kinds:
-                - Pod
-              namespaces:
-                - streamforge
-      validate:
-        message: "Every container must set resources.requests and resources.limits for cpu and memory."
-        pattern:
-          spec:
-            containers:
-              - resources:
-                  requests:
-                    cpu: "?*"
-                    memory: "?*"
-                  limits:
-                    cpu: "?*"
-                    memory: "?*"
+  validationActions:
+    - Audit
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: streamforge
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+        has(c.resources) &&
+        has(c.resources.requests) &&
+        has(c.resources.requests.cpu) &&
+        has(c.resources.requests.memory) &&
+        has(c.resources.limits) &&
+        has(c.resources.limits.cpu) &&
+        has(c.resources.limits.memory))
+      message: "Every container must set resources.requests and resources.limits for cpu and memory."
