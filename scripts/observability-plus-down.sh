@@ -4,7 +4,21 @@
 
 set -euo pipefail
 
-kubectl -n argocd delete application streamforge-observability-plus \
-  --ignore-not-found --wait=false >/dev/null 2>&1 || true
+apps=(
+  streamforge-observability-plus
+  metrics-server
+  loki
+  tempo
+  otel-collector
+  fluent-bit
+  streamforge-grafana-datasources
+  streamforge-grafana-dashboards
+  streamforge-data-alerts
+  streamforge-service-monitors
+)
 
-printf '[obs-plus-down] Application removed; Loki/Tempo PVCs and monitoring resources were left in place.\n'
+for app in "${apps[@]}"; do
+  kubectl -n argocd delete application "$app" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+done
+
+printf '[obs-plus-down] Applications removed; Loki/Tempo PVCs and monitoring resources were left in place.\n'
