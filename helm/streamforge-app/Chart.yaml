@@ -4,3 +4,14 @@ description: Helm chart for the StreamForge demo HTTP service
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
+home: https://github.com/MaksHofman/streamforge-infra
+sources:
+  - https://github.com/MaksHofman/streamforge-infra
+  - https://github.com/MaksHofman/streamforge-app
+keywords:
+  - kubernetes
+  - gitops
+  - argocd
+  - demo
+maintainers:
+  - name: Maks Hofman

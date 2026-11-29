@@ -5,6 +5,10 @@ image:
   tag: "0.1.0"
   pullPolicy: IfNotPresent
 
+# Optional pull secret, required only when the GHCR package is private.
+# See docs/deployment-local.md#private-ghcr-packages.
+imagePullSecrets: []
+
 service:
   type: ClusterIP
   port: 8080
