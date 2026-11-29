@@ -257,8 +257,7 @@ dashboards:  StreamForge / Data Platform, StreamForge / Workload Health
 ```
 
 Loki accepted Fluent Bit logs (`{namespace="airflow"}` returned entries) and Tempo returned producer
-traces with root span `produce_order`. The producer was later assigned
-`OTEL_SERVICE_NAME=streamforge-producer` for readable service names.
+traces with `rootServiceName=streamforge-producer` and root span `produce_order`.
 
 ## 10. Not exercised in this run
 
