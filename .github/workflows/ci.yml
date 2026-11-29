@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -15,7 +20,7 @@ jobs:
   yaml-lint:
     uses: MaksHofman/pipeline-templates/.github/workflows/yaml-lint.yml@v1
     with:
-      paths: "infra helm/streamforge-app/Chart.yaml helm/streamforge-app/values.yaml .github"
+      paths: "infra helm/streamforge-app/Chart.yaml helm/streamforge-app/values.yaml gitops observability security .github"
       yamllint-config: "{extends: default, rules: {line-length: disable, document-start: disable, truthy: {check-keys: false}, new-line-at-end-of-file: {level: warning}}}"
 
   helm-validate:
@@ -24,6 +29,36 @@ jobs:
       chart-path: helm/streamforge-app
       release-name: streamforge-app
       manifests-path: infra/namespaces
+
+  gitops-validate:
+    name: Validate GitOps and platform manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Argo CD Applications
+        env:
+          KC_VERSION: v0.6.7
+        run: |
+          for f in gitops/bootstrap/root-app.yaml \
+                   gitops/applications/*.yaml \
+                   gitops/applications/optional/*.yaml; do
+            echo '---'
+            cat "$f"
+          done | docker run --rm -i "ghcr.io/yannh/kubeconform:${KC_VERSION}" \
+            -strict -summary -ignore-missing-schemas -
+
+      - name: Validate alerting, policy and dashboard manifests
+        env:
+          KC_VERSION: v0.6.7
+        run: |
+          for f in security/policies/*.yaml \
+                   observability/alerts/*.yaml \
+                   observability/grafana/dashboards/*.yaml; do
+            echo '---'
+            cat "$f"
+          done | docker run --rm -i "ghcr.io/yannh/kubeconform:${KC_VERSION}" \
+            -strict -summary -ignore-missing-schemas -
 
   trivy-config:
     uses: MaksHofman/pipeline-templates/.github/workflows/trivy-config-scan.yml@v1
