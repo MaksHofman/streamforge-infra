@@ -1,0 +1,2 @@
+apache-airflow-providers-cncf-kubernetes==11.1.0
+boto3==1.44.13

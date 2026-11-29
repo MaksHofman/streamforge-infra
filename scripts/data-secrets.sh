@@ -74,13 +74,15 @@ fi
 
 # S3 credentials are a stable contract for Spark and boto3. SeaweedFS auth is
 # disabled locally, so these values are dummy placeholders, not real secrets.
-if secret_exists storage seaweedfs-s3-credentials; then
-  log "reusing storage/seaweedfs-s3-credentials"
-else
-  kubectl -n storage create secret generic seaweedfs-s3-credentials \
-    --from-literal=accessKey=streamforge \
-    --from-literal=secretKey=streamforge-local-secret >/dev/null
-  log "created storage/seaweedfs-s3-credentials"
-fi
+for ns in storage spark airflow; do
+  if secret_exists "$ns" seaweedfs-s3-credentials; then
+    log "reusing ${ns}/seaweedfs-s3-credentials"
+  else
+    kubectl -n "$ns" create secret generic seaweedfs-s3-credentials \
+      --from-literal=accessKey=streamforge \
+      --from-literal=secretKey=streamforge-local-secret >/dev/null
+    log "created ${ns}/seaweedfs-s3-credentials"
+  fi
+done
 
 log "secrets ready (values are never echoed)"

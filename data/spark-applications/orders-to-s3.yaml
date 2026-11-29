@@ -1,0 +1,76 @@
+# Reference SparkApplication for a manual smoke test.
+# Airflow renders data/airflow/dags/spark_application_template.yaml with a run id.
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: orders-to-s3-manual
+  namespace: spark
+  labels:
+    app.kubernetes.io/part-of: streamforge
+    app.kubernetes.io/component: data-pipeline
+spec:
+  type: Python
+  pythonVersion: "3"
+  mode: cluster
+  image: ghcr.io/makshofman/streamforge-data-spark:0.1.0
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/spark/jobs/orders_kafka_to_s3.py
+  arguments:
+    - "--run-id"
+    - "manual"
+    - "--bootstrap"
+    - "streamforge-kafka-kafka-bootstrap.kafka.svc.cluster.local:9092"
+    - "--topic"
+    - "orders"
+    - "--s3-endpoint"
+    - "http://seaweedfs-all-in-one.storage.svc.cluster.local:8333"
+    - "--bucket"
+    - "streamforge"
+  sparkVersion: "4.0.1"
+  restartPolicy:
+    type: Never
+  timeToLiveSeconds: 600
+  driver:
+    cores: 1
+    coreLimit: "1200m"
+    memory: "1g"
+    serviceAccount: spark
+    labels:
+      app: orders-to-s3
+    env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: seaweedfs-s3-credentials
+            key: accessKey
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: seaweedfs-s3-credentials
+            key: secretKey
+  executor:
+    cores: 1
+    coreLimit: "1200m"
+    instances: 1
+    memory: "1g"
+    labels:
+      app: orders-to-s3
+    env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: seaweedfs-s3-credentials
+            key: accessKey
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: seaweedfs-s3-credentials
+            key: secretKey
+  sparkConf:
+    "spark.sql.shuffle.partitions": "2"
+    "spark.hadoop.fs.s3a.endpoint": "http://seaweedfs-all-in-one.storage.svc.cluster.local:8333"
+    "spark.hadoop.fs.s3a.path.style.access": "true"
+    "spark.hadoop.fs.s3a.connection.ssl.enabled": "false"
+    "spark.hadoop.fs.s3a.impl": "org.apache.hadoop.fs.s3a.S3AFileSystem"
+    "spark.hadoop.fs.s3a.aws.credentials.provider": "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider"
+    "spark.hadoop.mapreduce.fileoutputcommitter.algorithm.version": "2"

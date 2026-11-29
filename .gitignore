@@ -12,6 +12,7 @@ helm/streamforge-app/charts/
 .env.*
 secrets/
 *.secret.yaml
+data/**/*.secret.yaml
 
 # Terraform (cloud/ is design-only, but keep state out of Git anyway)
 .terraform/
