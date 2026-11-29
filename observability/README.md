@@ -103,3 +103,63 @@ The values file reduces retention to 24 hours and disables scrape targets that d
 
 Grafana persistence is disabled on purpose: dashboards are provisioned from Git, so there is nothing to
 persist.
+
+## Observability+ (data platform)
+
+The optional second layer adds logs, traces and data-platform scrape targets. It is opt-in because
+Loki, Tempo and Fluent Bit add roughly 1–1.5 GiB on top of the data stack.
+
+```bash
+make obs-plus-up       # metrics-server, Loki, Tempo, OTel Collector, Fluent Bit
+make obs-plus-status
+make data-full-up      # data platform + Observability+
+make obs-plus-down     # removes the Application, keeps PVCs
+```
+
+No `make`? Use `bash scripts/observability-plus-up.sh`.
+
+| Component | Role | Namespace |
+|---|---|---|
+| metrics-server | `kubectl top` / capacity visibility | `kube-system` |
+| Loki (SingleBinary, filesystem) | log storage, 24h retention | `monitoring` |
+| Tempo (single binary, local storage) | trace storage, 24h retention | `monitoring` |
+| OpenTelemetry Collector | OTLP receiver → Tempo exporter | `monitoring` |
+| Fluent Bit (DaemonSet) | container logs → Loki | `monitoring` |
+| Pod/ServiceMonitors | Kafka, PostgreSQL, Airflow statsd, Loki, Tempo, Fluent Bit | `monitoring` |
+
+Grafana datasources are delivered by a `grafana_datasource: "1"` ConfigMap, so the core Grafana does not
+reference missing services when Observability+ is not installed. After the stack is up, Grafana shows
+**Loki** and **Tempo** datasources plus the **StreamForge / Data Platform** dashboard.
+
+The producer emits OTLP traces to `otel-collector.monitoring.svc:4317`; Fluent Bit ships logs to
+`loki.monitoring.svc:3100`. The data platform dashboard combines Kafka lag/offset metrics, Airflow
+statsd metrics, Pod readiness/restarts, Loki logs and Tempo traces.
+
+### Verify
+
+```bash
+kubectl -n monitoring get pods
+kubectl -n kube-system get deploy metrics-server
+kubectl top nodes
+
+# Prometheus targets (port-forward 9090)
+curl -s localhost:9090/api/v1/targets?state=active | jq '.data.activeTargets[].labels.job'
+
+# Grafana datasources and dashboards (port-forward 3000)
+curl -s -u admin:"$PASSWORD" localhost:3000/api/datasources
+curl -s -u admin:"$PASSWORD" 'localhost:3000/api/search?query=StreamForge'
+
+# Loki logs (port-forward loki 3100)
+curl -sG --data-urlencode 'query={namespace="airflow"}' --data-urlencode 'since=1h' \
+  localhost:3100/loki/api/v1/query_range
+
+# Tempo traces (port-forward tempo 3200)
+curl -s 'localhost:3200/api/search?limit=5'
+```
+
+### Resource tuning
+
+Both Loki and Tempo use 2 GiB local-path PVCs and 512 MiB limits. If the node is tight, disable Fluent
+Bit (`fluent-bit.enabled` via the Application) or reduce Loki/Tempo retention. The values live under
+`observability/<component>/values-local.yaml` and are read by Argo CD with the `$values` multi-source
+pattern.

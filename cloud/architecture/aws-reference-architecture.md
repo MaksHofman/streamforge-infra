@@ -176,7 +176,9 @@ per-workspace pricing.
 ## 6. Explicit non-goals
 
 - Multi-region active/active.
-- Migrating the event-processing platform (Kafka, Spark, S3 data lake).
+- Migrating the implemented local data platform (Strimzi Kafka, Airflow, Spark, SeaweedFS S3,
+  CloudNativePG) to MSK/MWAA/EMR/S3/RDS. The local implementation is real; this migration is design
+  only.
 - Production SLA, on-call rotation or DR testing.
 - Cost optimisation beyond the illustrative estimate.
 

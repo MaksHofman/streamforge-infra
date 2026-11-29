@@ -20,7 +20,7 @@ jobs:
   yaml-lint:
     uses: MaksHofman/pipeline-templates/.github/workflows/yaml-lint.yml@v1
     with:
-      paths: "infra helm/streamforge-app/Chart.yaml helm/streamforge-app/values.yaml gitops observability security .github"
+      paths: "infra helm/streamforge-app/Chart.yaml helm/streamforge-app/values.yaml gitops observability security data .github"
       yamllint-config: "{extends: default, rules: {line-length: disable, document-start: disable, truthy: {check-keys: false}, new-line-at-end-of-file: {level: warning}}}"
 
   helm-validate:
@@ -40,25 +40,59 @@ jobs:
         env:
           KC_VERSION: v0.6.7
         run: |
-          for f in gitops/bootstrap/root-app.yaml \
+          for f in gitops/bootstrap/*.yaml \
                    gitops/applications/*.yaml \
-                   gitops/applications/optional/*.yaml; do
+                   gitops/applications/optional/*.yaml \
+                   gitops/applications/data-platform/*.yaml \
+                   gitops/applications/observability-plus/*.yaml; do
             echo '---'
             cat "$f"
           done | docker run --rm -i "ghcr.io/yannh/kubeconform:${KC_VERSION}" \
             -strict -summary -ignore-missing-schemas -
 
-      - name: Validate alerting, policy and dashboard manifests
+      - name: Validate alerting, policy, dashboard and scrape manifests
         env:
           KC_VERSION: v0.6.7
         run: |
           for f in security/policies/*.yaml \
                    observability/alerts/*.yaml \
-                   observability/grafana/dashboards/*.yaml; do
+                   observability/grafana/dashboards/*.yaml \
+                   observability/grafana/datasources/*.yaml \
+                   observability/service-monitors/*.yaml \
+                   data/kafka/*.yaml \
+                   data/postgres/*.yaml \
+                   data/airflow/rbac/*.yaml \
+                   data/spark-applications/*.yaml; do
             echo '---'
             cat "$f"
           done | docker run --rm -i "ghcr.io/yannh/kubeconform:${KC_VERSION}" \
             -strict -summary -ignore-missing-schemas -
+
+  data-tests:
+    name: Data pipeline unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest==9.2.0 pyspark==4.0.1
+
+      - name: Run producer and Spark tests
+        run: python -m pytest -q data/producer/tests data/spark/tests
+
+      - name: Compile Airflow DAGs
+        run: python -m py_compile data/airflow/dags/orders_pipeline.py
 
   trivy-config:
     uses: MaksHofman/pipeline-templates/.github/workflows/trivy-config-scan.yml@v1

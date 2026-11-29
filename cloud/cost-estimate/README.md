@@ -33,6 +33,25 @@ Managed observability would add roughly **$50–150/month** depending on metric 
 editors. A single NAT gateway instead of three saves about **$66/month** at the cost of an AZ failure
 domain.
 
+### Data platform add-on (design only, illustrative)
+
+These services are **not part of the ~$300 core estimate** and are not deployed. They show the order of
+magnitude for the local data platform mapped to AWS; verify every line with the AWS calculator.
+
+| Resource | Assumption | Approx. monthly |
+|---|---|---|
+| Amazon MSK | 2 brokers, small instance class, 100 GB | **$200–400** |
+| Amazon MWAA | small environment + 1 worker | **$350–500** |
+| EMR on EKS / EMR Serverless | a few demo jobs per day | **$50–150** |
+| Amazon S3 | 20 GB + requests | **$2–5** |
+| Aurora PostgreSQL Serverless v2 | 0.5 ACU minimum | **$50–100** |
+| AMP + Managed Grafana | low metric volume, 1 editor | **$50–150** |
+| **Data add-on total** | | **~$700–1,300/month** |
+
+The local implementation costs **$0** and is the reason this project stays on kind. A cloud version
+would also need NAT, VPC endpoints, backup and support planning; the estimate is a starting point, not a
+quote.
+
 ## Cost drivers, ranked
 
 1. **NAT gateways** — hourly charge dominates at low traffic. One per AZ is an availability choice, not

@@ -24,6 +24,20 @@ Code and configuration for the optional data platform. The deployment intent liv
 - Success marker: `s3://streamforge/_runs/run_id=<run_id>/_SUCCESS`
 - Airflow DAG: `orders_pipeline`; trigger with `make data-run`.
 
+## Run
+
+```bash
+make data-up        # install the data stack
+make data-run       # trigger the Airflow orders_pipeline DAG
+make data-status
+make data-port-forward
+```
+
+Airflow UI (after port-forward): http://localhost:8082 — local-only `admin` / `admin`. Kafka UI:
+http://localhost:8083. Grafana: http://localhost:3000. SeaweedFS S3: http://localhost:8333.
+
+The full design and resource limits are in [docs/data-platform.md](../docs/data-platform.md).
+
 ## Tests
 
 ```bash

@@ -206,7 +206,61 @@ Detailed recovery procedures are in [disaster-recovery.md](disaster-recovery.md)
 These are documented rather than hidden. The cloud design in [`cloud/`](../cloud/) describes how the same
 components map to AWS, but it is **not deployed**.
 
-## 7. Decision records
+## 7. Data platform (optional)
+
+The data platform is a separate, opt-in profile. It does not change the core bootstrap and is not
+required to demonstrate Kubernetes, Helm or Argo CD.
+
+```mermaid
+flowchart LR
+    AF[Airflow DAG] -->|producer Job| K[(Kafka topic orders)]
+    AF -->|SparkApplication| SO[Spark Operator]
+    SO --> SP[Spark driver + executor]
+    K --> SP
+    SP -->|Parquet| S3[(SeaweedFS S3)]
+    AF -->|validate _SUCCESS| S3
+    AF --> PG[(PostgreSQL)]
+    S3 --> OBS[Loki / Tempo / Prometheus]
+    K --> OBS
+    AF --> OBS
+```
+
+### Boundaries
+
+| Concern | Location |
+|---|---|
+| Pipeline code (producer, Spark job, DAG, tests) | `data/` |
+| Upstream chart values | `data/<component>/values-local.yaml`, `observability/<component>/values-local.yaml` |
+| Argo CD child Applications | `gitops/applications/data-platform/`, `gitops/applications/observability-plus/` |
+| Opt-in umbrella Applications | `gitops/applications/optional/data-platform.yaml`, `.../observability-plus.yaml` |
+| Local secrets | created by `scripts/data-secrets.sh`, never committed |
+| Verification evidence | `docs/verification.md` |
+
+### Delivery flow
+
+1. `make data-up` runs the preflight, creates secrets, applies the umbrella Application and waits for
+   Kafka, PostgreSQL, SeaweedFS, Spark Operator and Kafka UI.
+2. Airflow's git-sync sidecar mounts `data/airflow/dags`; the DAG is therefore Git-owned without
+   rebuilding the Airflow image.
+3. `make data-run` triggers `orders_pipeline`: producer → Kafka → SparkApplication → S3 marker → S3
+   validation.
+4. `make obs-plus-up` adds metrics-server, Loki, Tempo, OTel Collector and Fluent Bit; Prometheus
+   scrapes Kafka, PostgreSQL, Airflow statsd, Loki, Tempo and Fluent Bit.
+
+### Stateful data
+
+Kafka, PostgreSQL and SeaweedFS use local-path PVCs. Data Applications intentionally omit the Argo CD
+`resources-finalizer`, so `make data-down` removes Applications without cascading PVC deletion;
+`CONFIRM=streamforge make data-nuke` is the explicit destructive operation. This is documented in
+[ADR-0011](decisions/0011-local-secrets-bootstrap.md) and the data platform guide.
+
+### Honest scope
+
+Single-node Kafka (RF=1), one Spark executor, one Airflow scheduler and no schema registry/lineage.
+These are explicit demo constraints, not accidental omissions. See
+[docs/data-platform.md](data-platform.md).
+
+## 8. Decision records
 
 - [0001 — Use kind for local Kubernetes](decisions/0001-kind-for-local-kubernetes.md)
 - [0002 — Separate application and infrastructure repositories](decisions/0002-two-repositories-for-app-and-infra.md)
@@ -215,3 +269,9 @@ components map to AWS, but it is **not deployed**.
 - [0005 — Argo CD with app-of-apps](decisions/0005-argocd-app-of-apps.md)
 - [0006 — Shared reusable CI workflows](decisions/0006-shared-ci-workflows.md)
 - [0007 — kube-state-metrics based observability](decisions/0007-kube-state-metrics-observability.md)
+- [0008 — Optional Kafka/Airflow/Spark data platform](decisions/0008-event-pipeline-kafka-spark-airflow.md)
+- [0009 — Pin Kubernetes 1.35.5](decisions/0009-pin-kubernetes-1-35.md)
+- [0010 — Publish data images on data-v* tags](decisions/0010-data-image-publishing.md)
+- [0011 — Local secret bootstrap for stateful data](decisions/0011-local-secrets-bootstrap.md)
+- [0012 — SeaweedFS instead of MinIO](decisions/0012-seaweedfs-instead-of-minio.md)
+- [0013 — Observability+ with Loki, Tempo and OTel](decisions/0013-observability-plus.md)

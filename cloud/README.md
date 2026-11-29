@@ -37,9 +37,16 @@ A cloud section is useful for two reasons:
 | Kubernetes Secrets created manually | AWS Secrets Manager + External Secrets Operator |
 | No persistent storage | Amazon EBS (gp3) for cluster workloads, S3 for artifacts |
 | Local logs (`kubectl logs`) | CloudWatch Logs with a Fluent Bit DaemonSet |
+| Kafka (Strimzi, single node) | Amazon MSK (multi-AZ) or MSK Serverless |
+| Airflow (KubernetesExecutor) | Amazon MWAA, or self-managed Airflow on EKS |
+| Spark Operator + Spark jobs | EMR on EKS or EMR Serverless |
+| SeaweedFS S3 | Amazon S3 with IAM/IRSA and bucket policies |
+| PostgreSQL (CloudNativePG) | Amazon RDS for PostgreSQL or Aurora PostgreSQL |
+| Loki / Tempo / OTel Collector | CloudWatch Logs / X-Ray, or Grafana Cloud/AMP/AMG |
+| Kubernetes metrics | Amazon Managed Service for Prometheus (AMP) |
 
-The application is stateless, so this design has no database. A future event-processing extension could
-add Amazon MSK, S3 and a managed database — explicitly outside the current scope.
+The core workload is stateless. The local data platform is implemented, but the cloud mapping of Kafka,
+Airflow, Spark, S3, PostgreSQL and logs/traces is **design only and not deployed**.
 
 ## Non-negotiables if this were implemented
 

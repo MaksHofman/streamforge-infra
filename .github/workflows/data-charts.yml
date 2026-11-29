@@ -1,0 +1,42 @@
+name: Data charts validation
+
+# Renders the upstream data/observability charts and validates the result.
+# Kept separate from Infrastructure CI to avoid downloading large charts on
+# unrelated changes.
+
+on:
+  pull_request:
+    paths:
+      - "data/**"
+      - "observability/**"
+      - "gitops/**"
+      - "scripts/validate-data-charts.sh"
+      - ".github/workflows/data-charts.yml"
+  push:
+    branches: [main]
+    paths:
+      - "data/**"
+      - "observability/**"
+      - "gitops/**"
+      - "scripts/validate-data-charts.sh"
+      - ".github/workflows/data-charts.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: data-charts-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render data platform charts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Render and validate
+        run: bash scripts/validate-data-charts.sh

@@ -282,6 +282,199 @@ kube-prometheus-stack alerts enabled and watch `KubeContainerWaiting`/restart me
 
 ---
 
+## 10. Kafka CR is not Ready / PVC pending
+
+**Symptom.** `kafka.streamforge-kafka` has no `Ready=True` condition and no broker Pod starts.
+
+**Detection.**
+
+```bash
+kubectl -n kafka get kafka,kafkanodepool,pods,pvc
+kubectl -n kafka describe kafka streamforge-kafka
+kubectl -n kafka logs deploy/strimzi-cluster-operator --tail=80
+```
+
+**Diagnosis.** Check the node pool annotation and storage. The Kafka CR must carry
+`strimzi.io/node-pools: enabled`, the pool must have roles `[controller, broker]`, and the storage
+`volumes` list must be valid. A `Pending` PVC usually means the local-path provisioner or node disk is
+the problem. An operator OOM appears as `java.lang.OutOfMemoryError` in the operator logs.
+
+**Resolution.** Fix the CR values and commit. For a stuck PVC, check
+`kubectl -n kafka describe pvc` and node free space. Do not delete the Kafka CR just to “reset” it;
+Argo CD will reconcile it back.
+
+**Prevention.** Keep the Kafka/NodePool manifests in Git, give the Strimzi operator at least 1 GiB of
+memory, and use `make data-status` after changes.
+
+---
+
+## 11. Airflow migrations fail or metadata connection is refused
+
+**Symptom.** `airflow-run-airflow-migrations` is `Failed` or Airflow pods stay in
+`Init:CrashLoopBackOff` because `wait-for-airflow-migrations` never succeeds.
+
+**Detection.**
+
+```bash
+kubectl -n airflow get jobs,pods
+kubectl -n airflow logs job/airflow-run-airflow-migrations --tail=60
+kubectl -n database get cluster,pods
+kubectl -n airflow get secret airflow-metadata -o jsonpath='{.data.connection}' | base64 -d
+```
+
+**Diagnosis.** The connection string must point at `streamforge-pg-rw.database.svc.cluster.local:5432`
+and use the same username/password as `airflow-pg-credentials`. A missing or stale secret, a PostgreSQL
+cluster that is not `Ready`, or a namespace mismatch all produce connection errors. Argo CD does not
+run Helm hook Jobs, so the chart values must set `migrateDatabaseJob.useHelmHooks: false` (as this repo
+does) for the migration Job to be created at all.
+
+**Resolution.** Re-run `bash scripts/data-secrets.sh`, verify the CNPG cluster is `Ready`, then let Argo
+CD sync the Airflow Application. Delete the migration Job if it is stuck in a failed state.
+
+**Prevention.** Run `make data-up` rather than applying Airflow alone; the script creates secrets and
+waits for PostgreSQL first.
+
+---
+
+## 12. SparkApplication fails: driver OOM or `Failed to find data source: kafka`
+
+**Symptom.** The `SparkApplication` is `FAILED`; the driver log ends with `OutOfMemoryError` or
+`Failed to find data source: kafka`.
+
+**Detection.**
+
+```bash
+kubectl -n spark get sparkapplication -o wide
+kubectl -n spark logs <sparkapplication>-driver -c spark-kubernetes-driver --tail=80
+kubectl -n spark describe pod <sparkapplication>-driver | sed -n '/Last State/,/Events/p'
+```
+
+**Diagnosis.** `Failed to find data source: kafka` means the Kafka connector JAR (and its
+`kafka-clients`, token-provider and Scala dependencies) is missing from the Spark image or not readable
+by UID 185. OOM means the driver/executor memory is too small for the batch.
+
+**Resolution.** Rebuild `streamforge-data-spark` from `data/spark/Dockerfile`, confirm the JARs are
+world-readable (`chmod a+r /opt/spark/jars/*.jar`), load the image into kind, and resubmit. Raise the
+driver/executor memory in the SparkApplication if the data volume genuinely requires it.
+
+**Prevention.** The custom Spark image pins all connector JARs; `data-tests` validates transforms, and
+`make data-status` shows the Spark application state. Keep one executor on a laptop.
+
+---
+
+## 13. SeaweedFS returns 403 or NoSuchBucket
+
+**Symptom.** Spark fails during the S3 write or Airflow validation fails with a boto3 error.
+
+**Detection.**
+
+```bash
+kubectl -n storage get pods,jobs,pvc
+echo 's3.bucket.list' | kubectl -n storage exec -i deploy/seaweedfs-all-in-one -- weed shell
+curl -s 'http://localhost:8333/streamforge?list-type=2&prefix=orders/'   # after port-forward
+```
+
+**Diagnosis.** The bucket must be `streamforge`; the endpoint must be
+`http://seaweedfs-all-in-one.storage.svc.cluster.local:8333` and clients must use path-style access.
+With auth disabled locally, the access/secret keys are dummy but must still be present in the client
+environment. A wrong endpoint or bucket name produces `NoSuchBucket`; a private/auth mismatch produces
+403.
+
+**Resolution.** Verify the SeaweedFS all-in-one pod is Ready and the bucket exists. Re-run the bucket
+hook by syncing the SeaweedFS Application, or create the bucket with `weed shell`. Check the Spark
+`spark.hadoop.fs.s3a.*` settings and the Airflow `S3_ENDPOINT`/`S3_BUCKET` env values.
+
+**Prevention.** Keep bucket/endpoint values in the chart values and the DAG env; the marker
+`_runs/run_id=.../_SUCCESS` makes empty/missing output explicit.
+
+---
+
+## 14. Data Pods stay Pending / the cluster is the wrong Kubernetes version
+
+**Symptom.** Airflow, Kafka or Spark Pods are `Pending`, or a chart/CRD reports an unsupported
+Kubernetes version.
+
+**Detection.**
+
+```bash
+kubectl get nodes -o wide
+kubectl -n kafka describe pod <pod> | sed -n '/Events:/,$p'
+kubectl -n airflow describe pod <pod> | sed -n '/Events:/,$p'
+```
+
+**Diagnosis.** The data stack is pinned to Kubernetes **v1.35.5** (Airflow 1.22 is tested to 1.35,
+CloudNativePG supports `<1.37`). A cluster created before the pin is v1.37 and is not supported. Pending
+Pods can also mean the node has run out of memory or the requested resources exceed allocatable.
+
+**Resolution.** Recreate the cluster:
+
+```bash
+make teardown
+make bootstrap
+```
+
+Then re-run `make data-up`. If the version is correct, lower the requests/limits or free Docker memory.
+
+**Prevention.** The preflight script rejects a non-v1.35 node; `make cluster-recreate` is the documented
+version change.
+
+---
+
+## 15. Data image pull failure
+
+**Symptom.** `ImagePullBackOff` for `ghcr.io/makshofman/streamforge-data-*:0.1.0`.
+
+**Detection.**
+
+```bash
+kubectl -n airflow describe pod <pod> | grep -A5 'Failed to pull'
+docker manifest inspect ghcr.io/makshofman/streamforge-data-spark:0.1.0
+```
+
+**Diagnosis.** The tag was not published (no `data-v*` tag), the GHCR package is private, or a local
+image was loaded into the wrong kind cluster.
+
+**Resolution.** Push a `data-v0.1.0` tag and let `Data pipeline images` publish the images. Make the
+GHCR packages public, or create a pull secret and reference it. For local testing, build and load:
+
+```bash
+docker build -t ghcr.io/makshofman/streamforge-data-spark:0.1.0 data/spark
+kind load docker-image ghcr.io/makshofman/streamforge-data-spark:0.1.0 --name streamforge
+```
+
+**Prevention.** `scripts/data-preflight.sh` warns about missing images; values pin `0.1.0`; the image
+workflow scans before pushing.
+
+---
+
+## 16. Airflow task is up_for_retry with `state=None` / `ts_nodash` is undefined
+
+**Symptom.** The KubernetesExecutor marks a task `up_for_retry` even though the task Pod succeeded, or
+the task log shows `'ts_nodash' is undefined`.
+
+**Detection.**
+
+```bash
+kubectl -n airflow get pods --show-labels | grep orders-pipeline
+kubectl -n airflow logs <task-pod> -c base --tail=80
+kubectl -n airflow exec deploy/airflow-api-server -c api-server -- \
+  airflow tasks states-for-dag-run orders_pipeline '<run_id>'
+```
+
+**Diagnosis.** A manual DAG run with `schedule=None` can have `logical_date=None`, so template variables
+derived from it (`ts_nodash`) are undefined. The DAG must use a sanitized `run_id` instead. A succeeded
+task Pod with no reported state usually means the worker Pod was deleted before Airflow could read its
+final state, or the executor could not update the Pod annotation.
+
+**Resolution.** Use the `sanitize_run_id` macro in the DAG (as this repo does). For state reporting,
+keep failed worker Pods (`delete_worker_pods_on_failure: "False"`) and inspect the `airflow-worker`
+container log. Clear the run with `airflow tasks clear` only after the cause is fixed.
+
+**Prevention.** The DAG uses `sanitize_run_id` everywhere, task Pods are kept on failure, and the
+`data-tests` job compiles the DAG on every change.
+
+---
+
 ## Diagnostic cheat sheet
 
 | Question | Command |

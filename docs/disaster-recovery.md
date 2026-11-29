@@ -9,7 +9,7 @@ disposable; the desired state is not.
 |---|---|---|
 | RPO (data loss) | 0 for desired state | every manifest and value is committed |
 | RTO (time to restore) | ~5 minutes | recreate kind cluster and bootstrap |
-| Runtime data loss | acceptable | the demo application is stateless |
+| Runtime data loss | acceptable | the core workload is stateless; data-platform PVCs are demo data |
 
 This is a learning environment, not a production SLA. The objectives exist to make the recovery design
 explicit.
@@ -21,10 +21,14 @@ explicit.
 | Deployment configuration | `streamforge-infra` Git history | remote Git repository |
 | Application code and tests | `streamforge-app` Git history | remote Git repository |
 | Container images | GHCR, version tags | immutable tags; rebuild from any commit |
+| Data pipeline code | `data/` in this repository | remote Git repository |
 | Cluster state | **not authoritative** | reconstructed by Argo CD |
 | Secrets | Kubernetes Secrets created at bootstrap | out of scope for Git; documented procedure |
 
-No persistent volumes are used, so there is no data store to back up.
+The **core** workload is stateless. The optional data platform has local-path PVCs for Kafka,
+PostgreSQL, SeaweedFS, Loki and Tempo. Those contain demo data and are reproducible by rerunning the
+pipeline; they are not backed up. A production design would use managed storage, snapshots and an
+external metadata database.
 
 ## Scenario 1 — kind cluster destroyed
 
@@ -150,11 +154,71 @@ kubectl -n argocd patch application streamforge-app --type merge \
 
 **Verification.** Resource exists and health returns to `Healthy`.
 
+## Scenario 7 — data platform PVC or cluster loss
+
+**Impact.** Kafka topic data, the SeaweedFS bucket and the Airflow metadata database are lost with the
+kind node. Git and GHCR are unaffected.
+
+**Recovery.**
+
+```bash
+make teardown
+make bootstrap
+make data-up          # recreates namespaces, secrets, PVCs and the stack
+make data-run         # regenerates orders and Parquet output
+```
+
+The Airflow DAG history is lost; that is acceptable for a demo. If the cluster survived but a PVC was
+deleted, the affected component will not become Ready — delete its namespace (`CONFIRM=streamforge
+make data-nuke`) and re-run `make data-up`.
+
+**Prevention.** `make data-down` intentionally keeps PVCs. Use `make data-nuke` only when data loss is
+intended. For real data, use managed storage and snapshots.
+
+## Scenario 8 — PostgreSQL metadata database lost
+
+**Impact.** Airflow cannot start or shows migration errors after the CloudNativePG cluster is recreated.
+
+**Recovery.**
+
+1. Recreate the CNPG cluster (Argo CD or `make data-up`).
+2. Run the migration Job (`airflow-run-airflow-migrations`) or let `make data-up` do it.
+3. Re-run `make data-secrets` only if the `airflow-pg-credentials` secret was also lost; the script is
+   idempotent.
+4. Trigger `orders_pipeline` again.
+
+**Prevention.** The metadata database is demo state. In a production deployment use a managed PostgreSQL
+with backups/PITR and External Secrets.
+
+## Scenario 9 — SeaweedFS bucket or object store lost
+
+**Impact.** Spark writes fail with `NoSuchBucket` or `403`; Airflow validation fails.
+
+**Recovery.**
+
+```bash
+kubectl -n storage rollout restart deploy/seaweedfs-all-in-one   # if the pod is healthy but stale
+# or recreate the component:
+CONFIRM=streamforge make data-nuke
+make data-up
+make data-run
+```
+
+The SeaweedFS chart bucket hook recreates the `streamforge` bucket. Parquet output is reproducible from
+Kafka events (or by re-running the producer).
+
+**Prevention.** Keep the bucket/endpoint in values and the DAG env; use `_SUCCESS` markers so a missing
+run is detected instead of silently succeeding.
+
 ## Post-recovery checklist
 
 - [ ] `kubectl -n argocd get applications` → all `Synced` / `Healthy`
 - [ ] `kubectl -n streamforge get pods` → all `Running` and `Ready`
 - [ ] `curl -fsS localhost:8080/health` → `{"status": "ok"}`
+- [ ] `kubectl -n kafka get kafka,kafkatopic` → `READY=True`
+- [ ] `kubectl -n database get cluster` → `Cluster in healthy state`
+- [ ] `kubectl -n airflow exec deploy/airflow-api-server -- airflow dags list` → `orders_pipeline`
+- [ ] `make data-run` → DAG success, SparkApplication `COMPLETED`, `_SUCCESS` marker exists
 - [ ] Argo CD admin password rotated if credentials were involved
 - [ ] Root cause recorded in the commit message or an incident note
 - [ ] Preventive change (test, alert, policy, documentation) proposed

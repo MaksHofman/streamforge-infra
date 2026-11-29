@@ -55,8 +55,12 @@ flowchart LR
         WORKLOAD -->|pulls image| GHCR
         ARGO -.optional.-> MON[Prometheus + Grafana]
         ARGO -.optional.-> KYV[Kyverno]
+        ARGO -.optional.-> DATA[Data platform<br/>Kafka · Airflow · Spark · S3]
+        ARGO -.optional.-> OBSP[Observability+<br/>Loki · Tempo · OTel · Fluent Bit]
         MON --> WORKLOAD
+        MON --> DATA
         KYV -.admission.-> WORKLOAD
+        DATA --> OBSP
     end
 
     INFRA_CI -->|required checks| Merge[Merge to main]
@@ -65,7 +69,8 @@ flowchart LR
 
 **Flow in one sentence:** the app image is built, scanned and published from `streamforge-app` on a
 version tag; `streamforge-infra` pins that image in a Helm chart; Argo CD pulls the chart from Git and
-keeps the kind cluster in sync; CI validates every change to the infrastructure repository.
+keeps the kind cluster in sync; CI validates every change to the infrastructure repository. The
+optional data platform runs a full Airflow → Kafka → Spark → S3 pipeline on the same GitOps model.
 
 The runtime request path is:
 
@@ -100,7 +105,11 @@ is implemented as code in this repository.
 | Cloud design | AWS/EKS reference architecture, **not deployed** | 📄 [`cloud/`](cloud/) |
 | Monitoring stack install | Optional Argo CD Application for kube-prometheus-stack | ⚙️ verified live [`gitops/applications/optional`](gitops/applications/optional) |
 | Policy engine install | Optional Argo CD Application for Kyverno | ⚙️ verified live [`gitops/applications/optional`](gitops/applications/optional) |
-| Event pipeline | Kafka, Spark, object storage | ❌ Future extension, not implemented |
+| Data platform core | Kafka (Strimzi KRaft), Airflow, Spark Operator, SeaweedFS S3, CloudNativePG, Kafka UI | ⚙️ verified live [`data/`](data/) |
+| Event pipeline | Airflow DAG → Kafka → Spark → S3 Parquet | ⚙️ verified live [`data/airflow`](data/airflow) |
+| Observability+ | Loki, Tempo, OpenTelemetry Collector, Fluent Bit, metrics-server, exporters | ⚙️ verified live [`observability/`](observability/) |
+| Data governance | Schema registry, lineage, data quality | ❌ Future extension |
+| Platform+ | KEDA, ingress, cert-manager, External Secrets, Velero, Chaos Mesh | ❌ Future extension |
 
 ### Live verification (2026-11-29)
 
@@ -113,7 +122,14 @@ The core path was exercised on a real local kind cluster, not only validated sta
 - kube-prometheus-stack reached **Synced / Healthy**, Grafana loaded the
   `StreamForge / Workload Health` dashboard and Prometheus loaded all eight StreamForge alert rules;
 - Kyverno `ValidatingPolicy` (CEL) resources loaded; the app passed 4/4 checks and a deliberately
-  non-compliant Pod produced the three expected violations.
+  non-compliant Pod produced the three expected violations;
+- the data platform reached **Synced / Healthy**; the Airflow DAG `orders_pipeline` completed
+  **success → success → success**, the SparkApplication reached **COMPLETED**, and
+  `s3://streamforge/_runs/run_id=.../_SUCCESS` plus Parquet output were verified;
+- Observability+ reached **Synced / Healthy**; Prometheus scraped Kafka, PostgreSQL, Airflow
+  statsd, Loki, Tempo and Fluent Bit; Grafana loaded the Loki/Tempo datasources and both
+  `StreamForge / Workload Health` and `StreamForge / Data Platform` dashboards;
+- Loki returned Airflow log entries and Tempo returned `produce_order` traces from the producer.
 
 Full commands and outputs: [docs/verification.md](docs/verification.md).
 
@@ -127,14 +143,26 @@ streamforge-infra/
 │   ├── kind/kind-config.yaml          # single-node kind cluster
 │   └── namespaces/streamforge.yaml    # application namespace
 ├── helm/streamforge-app/              # Helm chart (Deployment, Service, values)
+├── data/                              # optional data platform (opt-in)
+│   ├── producer/                      # synthetic order generator + tests
+│   ├── spark/                         # Kafka → Parquet job + tests
+│   ├── airflow/                       # DAG, SparkApplication template, RBAC
+│   ├── kafka/                         # Strimzi KRaft node pool, topic, metrics
+│   ├── postgres/                      # CloudNativePG cluster
+│   └── */values-local.yaml            # Helm values for upstream charts
 ├── gitops/
-│   ├── bootstrap/root-app.yaml        # app-of-apps entry point
-│   └── applications/                  # Argo CD Application manifests
-│       └── optional/                  # monitoring + policy engine (opt-in)
+│   ├── bootstrap/root-app.yaml        # core app-of-apps entry point
+│   └── applications/
+│       ├── data-platform/             # optional data stack child apps
+│       ├── observability-plus/        # optional Loki/Tempo/OTel apps
+│       └── optional/                  # opt-in umbrellas (data, observability, Kyverno)
 ├── observability/
 │   ├── kube-prometheus-stack/         # resource-conscious values for kind
-│   ├── alerts/                        # PrometheusRule definitions
-│   └── grafana/dashboards/            # dashboard ConfigMap
+│   ├── alerts/                        # core + data platform PrometheusRules
+│   ├── grafana/dashboards/            # core + data platform dashboard ConfigMaps
+│   ├── grafana/datasources/           # Loki/Tempo datasource ConfigMap
+│   ├── loki|tempo|otel-collector|fluent-bit|metrics-server/  # values
+│   └── service-monitors/              # Kafka/Postgres/Airflow/Loki/Tempo/Fluent Bit
 ├── security/
 │   ├── policies/                      # Kyverno ClusterPolicies (audit mode)
 │   └── scanning/                      # scanning strategy and scope
@@ -220,6 +248,35 @@ make teardown             # delete the whole cluster
 > documented setup assumes a public package, which is the simplest option for a local demo. See
 > [docs/deployment-local.md](docs/deployment-local.md#private-ghcr-packages).
 
+### Optional data platform
+
+The data stack is opt-in. It needs the three data images published from this repository and roughly
+16 GB of Docker memory (20–24 GB with Observability+).
+
+```bash
+# Publish the data images from this repository (tag-gated, Trivy-scanned)
+git tag data-v0.1.0
+git push origin data-v0.1.0
+
+make data-up        # Kafka, PostgreSQL, SeaweedFS, Spark Operator, Airflow, Kafka UI
+make data-run       # trigger one Airflow → Kafka → Spark → S3 run
+make obs-plus-up    # Loki, Tempo, OTel Collector, Fluent Bit, metrics-server
+make data-full-up   # data + Observability+
+```
+
+No `make`? Use `bash scripts/data-up.sh`, `bash scripts/observability-plus-up.sh`.
+
+| UI | Address | Notes |
+|---|---|---|
+| Airflow | http://localhost:8082 | local-only admin / admin |
+| Kafka UI | http://localhost:8083 | topics, messages, partitions |
+| Grafana | http://localhost:3000 | password from the Grafana Secret |
+| SeaweedFS S3 | http://localhost:8333 | `streamforge` bucket |
+
+`make data-down` removes the Applications but keeps PVCs; `CONFIRM=streamforge make data-nuke` deletes
+the data namespaces and PVCs. See [docs/data-platform.md](docs/data-platform.md) for the design,
+secrets flow and teardown.
+
 ---
 
 ## Delivery workflow
@@ -273,7 +330,9 @@ touches a cluster.
 |---|---|---|
 | `yaml-lint` | yamllint | malformed YAML, inconsistent formatting |
 | `helm-validate` | `helm lint`, `helm template`, kubeconform | invalid chart changes and Kubernetes schema errors |
-| `gitops-validate` | kubeconform | invalid Argo CD, alerting and policy manifests |
+| `gitops-validate` | kubeconform | invalid Argo CD, alerting, policy, dashboard and scrape manifests |
+| `data-tests` | pytest + pyspark | producer schema and Spark transform regressions |
+| `data-charts-validation` | Helm + kubeconform | invalid upstream data/observability chart values |
 | `trivy-config` | Trivy config | insecure Kubernetes/Helm/Docker configuration (HIGH, CRITICAL) |
 
 Both repositories call reusable workflows from
@@ -291,6 +350,9 @@ maintained once and versioned with a Git tag (`@v1`).
 | Local stack | kube-prometheus-stack values tuned for a laptop | [observability/kube-prometheus-stack](observability/kube-prometheus-stack/values-local.yaml) |
 | Admission policies | Kyverno: no `latest` tag, no root, resource limits required, no privileged containers | [security/policies](security/policies/) |
 | Scanning | Image scan in app CI; config scan in infra CI | [security/scanning](security/scanning/README.md) |
+| Data platform metrics | Kafka broker/exporter, PostgreSQL, Airflow statsd Pod/ServiceMonitors | [observability/service-monitors](observability/service-monitors/data-platform.yaml) |
+| Data platform alerts | Kafka, Airflow, SeaweedFS, PostgreSQL and data Pod restarts | [observability/alerts](observability/alerts/data-platform-alerts.yaml) |
+| Logs and traces | Fluent Bit → Loki, producer OTLP → OTel Collector → Tempo | [observability/README.md](observability/README.md) |
 
 The observability and policy-engine installations are **optional** and deliberately not part of the
 default bootstrap: they are resource-heavy and the core GitOps flow is demonstrable without them. See
@@ -317,6 +379,12 @@ Deliberately reproducible exercises, documented in [docs/troubleshooting.md](doc
 | 6 | Edit a live resource manually | drift detection and self-heal |
 | 7 | Revert a bad configuration commit | Git-based rollback |
 | 8 | Apply a policy-violating Pod | Kyverno audit findings |
+| 9 | Exhaust the Grafana memory limit | OOM diagnosis and resource tuning |
+| 10 | Break the Kafka node pool or PVC | KRaft/PVC troubleshooting |
+| 11 | Point Airflow at the wrong metadata database | migration and connection debugging |
+| 12 | Run a Spark job with a missing connector or too little memory | SparkApplication diagnosis |
+| 13 | Use a wrong S3 endpoint or bucket | object-store debugging |
+| 14 | Trigger the pipeline with an empty topic | fail-on-empty validation |
 
 Each runbook follows the same structure: **Symptom → Detection → Diagnosis → Resolution → Prevention**.
 
@@ -331,9 +399,10 @@ Each runbook follows the same structure: **Symptom → Detection → Diagnosis �
 | [docs/troubleshooting.md](docs/troubleshooting.md) | operational scenarios and diagnostic commands |
 | [docs/disaster-recovery.md](docs/disaster-recovery.md) | cluster loss, rollback, registry outage, rebuild |
 | [docs/verification.md](docs/verification.md) | live verification log with commands and outputs |
+| [docs/data-platform.md](docs/data-platform.md) | Kafka/Airflow/Spark/S3 design, profiles, secrets, teardown |
 | [docs/decisions/](docs/decisions/) | Architecture Decision Records (ADRs) |
 | [gitops/README.md](gitops/README.md) | app-of-apps model, sync policy, adding an environment |
-| [observability/README.md](observability/README.md) | stack install, dashboard, alert reference |
+| [observability/README.md](observability/README.md) | core + data platform stack install, dashboards, alerts |
 | [security/README.md](security/README.md) | policy catalogue, audit mode, scanning scope |
 | [cloud/README.md](cloud/README.md) | design-only AWS reference architecture |
 
@@ -350,10 +419,14 @@ The core stack is intentionally small:
 | streamforge-app | 50 mCPU / 64 MiB requested, 200 mCPU / 128 MiB limit |
 | kube-prometheus-stack (optional) | ~1.5 vCPU, ~2–3 GiB RAM |
 | Kyverno (optional) | ~500 mCPU, ~1 GiB RAM |
+| Data core (Kafka, Airflow, Spark, S3, Postgres, Kafka UI) | ~3–4 GiB idle; one Spark job adds ~1.5–2 GiB |
+| Observability+ (Loki, Tempo, OTel, Fluent Bit, metrics-server) | ~1–1.5 GiB |
 
-Docker Desktop on Windows/macOS should be given at least **6 GB RAM** for the core stack and **10 GB**
-if the optional monitoring stack is enabled. Observability values reduce retention and disable
-components that do not exist in kind (etcd, scheduler, controller-manager, kube-proxy).
+Docker Desktop on Windows/macOS should be given **6 GB RAM** for the core stack, **16 GB** for the data
+platform and **20–24 GB** for data + Observability+. A 15 GB Docker VM can run the data core with low
+limits and serialized Spark jobs, but it is tight. Observability values reduce retention and disable
+components that do not exist in kind (etcd, scheduler, controller-manager, kube-proxy). Kafka is a
+single broker with replication factor 1; this is a demo, not an HA design.
 
 ---
 
@@ -372,8 +445,12 @@ components that do not exist in kind (etcd, scheduler, controller-manager, kube-
 - Building a full e-commerce or event-processing application.
 - Provisioning cloud infrastructure. The AWS design is documentation only and is clearly marked
   **not deployed**.
-- Production multi-region or high-availability deployment.
-- Running every optional platform component at once on a laptop.
+- Production multi-region or high-availability deployment; Kafka is a single broker and Airflow runs on
+  a single scheduler.
+- Schema registry, data lineage, data quality frameworks, KEDA, ingress, cert-manager or secret
+  operators. These are listed as future extensions in the ADRs.
+- Running every optional platform component at once on a 15 GB laptop; use the documented profiles and
+  limits.
 
 ## License
 

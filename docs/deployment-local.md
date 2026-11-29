@@ -16,8 +16,12 @@ each step, and how to tear everything down.
 | Git | any recent | `git --version` |
 | bash + make | Git Bash on Windows | `make --version` |
 
-Give Docker Desktop at least **6 GB RAM** (10 GB if you enable the monitoring stack). The kind node is a
-container; it needs room for the control plane, Argo CD and the workload.
+The kind node image is pinned to **Kubernetes v1.35.5** for Airflow/CloudNativePG compatibility; the
+cluster must be recreated after changing `infra/kind/kind-config.yaml`.
+
+Give Docker Desktop at least **6 GB RAM** for the core stack, **16 GB** for the data platform and
+**20–24 GB** for data + Observability+. The kind node is a container; it needs room for the control
+plane, Argo CD and the workload.
 
 > On Windows, run the commands from **Git Bash**, not PowerShell, so `make` and the shell scripts work.
 
@@ -200,7 +204,43 @@ Policies are in **Audit** mode: violations are reported in `PolicyReport` resour
 blocked. See [security/README.md](../security/README.md) for how to read reports and promote a policy to
 Enforce.
 
-## 6. Common operations
+## 6. Data platform (optional)
+
+The data platform is a separate profile and requires the data images to be published first:
+
+```bash
+git tag data-v0.1.0
+git push origin data-v0.1.0      # builds and scans the three data images
+make data-up                     # Kafka, PostgreSQL, SeaweedFS, Spark Operator, Airflow, Kafka UI
+make data-run                    # trigger Airflow → Kafka → Spark → S3
+make obs-plus-up                 # Loki, Tempo, OTel Collector, Fluent Bit, metrics-server
+make data-full-up                # data + Observability+
+```
+
+No `make`? Use `bash scripts/data-up.sh` and `bash scripts/observability-plus-up.sh`.
+
+| UI | URL after `make data-port-forward` | Notes |
+|---|---|---|
+| Airflow | http://localhost:8082 | local admin / admin (never use in a shared environment) |
+| Kafka UI | http://localhost:8083 | topic `orders` |
+| Grafana | http://localhost:3000 | password from `kube-prometheus-stack-grafana` Secret |
+| SeaweedFS S3 | http://localhost:8333 | bucket `streamforge` |
+
+`make data-up` runs `scripts/data-secrets.sh` and creates the local secrets (never committed). The
+Airflow metadata database is CloudNativePG; the object store is SeaweedFS; the Spark job writes Parquet
+to `s3://streamforge/orders/`.
+
+Teardown:
+
+```bash
+make data-down                    # remove Applications, keep PVCs
+CONFIRM=streamforge make data-nuke  # destructive: namespaces + PVCs + data
+make teardown                     # delete the whole cluster
+```
+
+Full design, limits and troubleshooting: [docs/data-platform.md](data-platform.md).
+
+## 7. Common operations
 
 ```bash
 make status               # Argo CD apps + workload + recent events
@@ -209,7 +249,7 @@ make app-port-forward     # local access to the service
 make argocd-port-forward  # local access to the Argo CD UI
 ```
 
-## 7. Teardown
+## 8. Teardown
 
 ```bash
 make teardown
@@ -223,7 +263,7 @@ To keep the cluster but remove the workload: delete the child Application in Arg
 `kubectl delete -f gitops/applications/streamforge-app.yaml`. Pruning then removes the Deployment and
 Service. The namespace is bootstrap-owned and remains.
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 If a step fails, start with [troubleshooting.md](troubleshooting.md). The most common causes are:
 

@@ -12,7 +12,7 @@ PROFILE ?= data
 .DEFAULT_GOAL := help
 
 .PHONY: help bootstrap cluster-recreate cluster-up cluster-down argocd-install status logs \
-	app-port-forward argocd-port-forward lint template validate teardown \
+	app-port-forward argocd-port-forward lint template validate validate-data teardown \
 	data-preflight data-secrets data-up data-down data-nuke data-status data-port-forward data-logs \
 	data-run data-full-up data-full-down obs-plus-up obs-plus-down obs-plus-status
 
@@ -72,10 +72,13 @@ validate: ## Render the chart and validate Kubernetes manifests with kubeconform
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -
 	@for f in infra/namespaces/*.yaml; do echo '---'; cat "$$f"; done | \
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -
-	@for f in gitops/bootstrap/*.yaml gitops/applications/*.yaml gitops/applications/optional/*.yaml gitops/applications/data-platform/*.yaml; do echo '---'; cat "$$f"; done | \
+	@for f in gitops/bootstrap/*.yaml gitops/applications/*.yaml gitops/applications/optional/*.yaml gitops/applications/data-platform/*.yaml gitops/applications/observability-plus/*.yaml; do echo '---'; cat "$$f"; done | \
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -ignore-missing-schemas -
-	@for f in data/kafka/*.yaml data/postgres/*.yaml data/airflow/rbac/*.yaml security/policies/*.yaml observability/alerts/*.yaml observability/grafana/dashboards/*.yaml; do echo '---'; cat "$$f"; done | \
+	@for f in data/kafka/*.yaml data/postgres/*.yaml data/airflow/rbac/*.yaml data/spark-applications/*.yaml security/policies/*.yaml observability/alerts/*.yaml observability/grafana/dashboards/*.yaml observability/grafana/datasources/*.yaml observability/service-monitors/*.yaml; do echo '---'; cat "$$f"; done | \
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -ignore-missing-schemas -
+
+validate-data: ## Render upstream data/observability charts and validate them
+	bash ./scripts/validate-data-charts.sh
 
 data-preflight: ## Check memory, disk, Kubernetes version and data images
 	PROFILE=$(PROFILE) bash ./scripts/data-preflight.sh

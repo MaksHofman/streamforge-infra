@@ -5,8 +5,11 @@ statically.
 
 **Date:** 2026-11-29
 **Host:** Windows 11, Git Bash
-**Cluster:** kind v0.33.0, Kubernetes v1.37.0 (single control-plane node)
+**Cluster:** kind v0.33.0, Kubernetes v1.35.5 (single control-plane node)
 **Tooling:** Docker 28.4.0, kubectl v1.34.1, Helm v4.2.4, Argo CD v3.6.1
+**Data stack:** Strimzi 1.3.1 / Kafka 4.2.0, Airflow 1.22.0 / 3.2.2, Spark Operator 2.6.0 / Spark 4.0.1,
+SeaweedFS 4.55.0, CloudNativePG 0.29.2 / PostgreSQL 17.6
+**Observability+:** Loki 21.6.4, Tempo 3.2.1, OTel Collector 0.183.2, Fluent Bit 0.58.3, metrics-server 3.14.0
 
 ## 1. Bootstrap
 
@@ -168,11 +171,103 @@ require-run-as-non-root | Pods must set spec.securityContext.runAsNonRoot: true.
 
 The test Pod was deleted afterwards; the remaining reports show `4 pass / 0 fail`.
 
-## 8. Not exercised in this run
+## 8. Data platform E2E
 
-- The failure scenarios in [troubleshooting.md](troubleshooting.md) other than Pod deletion and drift.
+The data platform was installed with the umbrella Application after the core stack was recreated on
+Kubernetes v1.35.5.
+
+```bash
+bash scripts/data-secrets.sh
+kubectl apply -f gitops/applications/optional/data-platform.yaml
+bash scripts/wait-data-platform.sh
+```
+
+Foundation checks:
+
+```text
+kafka.kafka.strimzi.io/streamforge-kafka   READY=True   Kafka 4.2.0
+kafkatopic orders                          3 partitions, replication factor 1, READY
+cluster.postgresql.cnpg.io/streamforge-pg  Cluster in healthy state, primary streamforge-pg-1
+seaweedfs-all-in-one                       1/1 Running, bucket `streamforge` present
+spark-operator-controller                  1/1 Running
+airflow-api-server / scheduler / dag-processor / statsd   Running
+```
+
+The DAG was loaded from git-sync and triggered manually:
+
+```bash
+kubectl -n airflow exec deploy/airflow-api-server -c api-server -- \
+  airflow dags trigger orders_pipeline
+```
+
+Observed task states for the successful run:
+
+```text
+generate_orders   success
+spark_process     success
+validate_output   success
+```
+
+The producer log reported `produced: 500`; the SparkApplication reached:
+
+```text
+NAME                                                        STATUS
+orders-to-s3-manual-2026-11-29t21-35-13-442785-00-00        COMPLETED
+```
+
+The S3 marker returned HTTP 200 and the object listing contained:
+
+```text
+orders/dt=2026-11-29/part-00000-...c000.snappy.parquet
+```
+
+A second run after enabling OpenTelemetry transmitted `produce_order` spans to OTel Collector → Tempo;
+Tempo's `/api/search` returned traces. The pipeline was verified from Airflow through Kafka, Spark and
+S3, not just at the manifest level.
+
+## 9. Observability+
+
+```bash
+bash scripts/observability-plus-up.sh
+```
+
+The Observability+ Applications reached **Synced / Healthy**. Prometheus active targets included:
+
+```text
+up | monitoring/streamforge-kafka              | kafka
+up | monitoring/streamforge-kafka-exporter     | kafka
+up | monitoring/streamforge-postgres           | database
+up | airflow-statsd                            | airflow
+up | fluent-bit                                | monitoring
+up | loki / loki-headless                      | monitoring
+up | tempo / tempo-headless                    | monitoring
+```
+
+The data platform PrometheusRule loaded all ten rules (`KafkaBrokerNotReady`, `KafkaExporterNotReady`,
+`AirflowSchedulerUnavailable`, `AirflowDagProcessorUnavailable`, `SeaweedFSNotReady`,
+`PostgresNotReady`, `DataPlatformPodRestarting`, `KafkaConsumerLagHigh`, `LokiTargetDown`,
+`TempoTargetDown`); all were inactive on the healthy stack (a transient `LokiTargetDown` pending state
+cleared after the rollout).
+
+Grafana API checks:
+
+```text
+datasources: Alertmanager, Loki, Prometheus, Tempo
+dashboards:  StreamForge / Data Platform, StreamForge / Workload Health
+```
+
+Loki accepted Fluent Bit logs (`{namespace="airflow"}` returned entries) and Tempo returned producer
+traces with root span `produce_order`. The producer was later assigned
+`OTEL_SERVICE_NAME=streamforge-producer` for readable service names.
+
+## 10. Not exercised in this run
+
+- The full set of failure scenarios in [troubleshooting.md](troubleshooting.md).
 - Alert delivery to an external receiver (no Slack/email integration is configured).
-- Grafana dashboard visual screenshots; the dashboard and data sources were verified through the APIs.
+- Grafana dashboard visual screenshots; datasources, dashboards, logs and traces were verified through
+  the APIs.
+- Multi-broker Kafka, Spark History Server, schema registry, lineage, KEDA, ingress/TLS, external
+  secrets and the cloud design.
 
 This log only claims what was actually run.
 
@@ -182,6 +277,11 @@ This log only claims what was actually run.
 make bootstrap
 make status
 make app-port-forward
+
+make data-up
+make data-run
+make data-status
+make obs-plus-up
 ```
 
 See [deployment-local.md](deployment-local.md) for prerequisites and teardown.

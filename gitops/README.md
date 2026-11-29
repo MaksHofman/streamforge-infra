@@ -98,6 +98,20 @@ git push
 # Argo CD applies the reverted commit
 ```
 
+## Optional profiles
+
+Two additional app-of-apps profiles are opt-in and are **not** managed by `streamforge-root`:
+
+| Profile | Umbrella | Commands | Contents |
+|---|---|---|---|
+| Data platform | `gitops/applications/optional/data-platform.yaml` | `make data-up` | Kafka, PostgreSQL, SeaweedFS, Spark Operator, Airflow, Kafka UI |
+| Observability+ | `gitops/applications/optional/observability-plus.yaml` | `make obs-plus-up` | metrics-server, Loki, Tempo, OTel Collector, Fluent Bit |
+
+`make data-full-up` applies both. Their child Applications live in
+`gitops/applications/data-platform/` and `gitops/applications/observability-plus/`. The data Applications
+intentionally omit the `resources-finalizer` so `make data-down` does not cascade-delete PVCs. See
+[docs/data-platform.md](../docs/data-platform.md) for the full workflow.
+
 ## Optional components
 
 Apply these only when the machine has capacity. They are deliberately outside the root Application.
