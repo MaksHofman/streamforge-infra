@@ -95,11 +95,11 @@ is implemented as code in this repository.
 | Infrastructure CI | YAML lint, Helm lint/render, kubeconform, Trivy config | ✅ [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | Shared CI | Reusable workflows used by both repositories | ✅ [`pipeline-templates`](https://github.com/MaksHofman/pipeline-templates) |
 | Observability | Prometheus alerts and a Grafana dashboard definition | ✅ [`observability/`](observability/) |
-| Security | Kyverno audit policies and scanning documentation | ✅ [`security/`](security/) |
+| Security | Kyverno ValidatingPolicy (CEL) in audit mode and scanning documentation | ✅ [`security/`](security/) |
 | Operations | Runbooks, troubleshooting, disaster recovery, ADRs | ✅ [`docs/`](docs/) |
 | Cloud design | AWS/EKS reference architecture, **not deployed** | 📄 [`cloud/`](cloud/) |
-| Monitoring stack install | Optional Argo CD Application for kube-prometheus-stack | ⚙️ [`gitops/applications/optional`](gitops/applications/optional) |
-| Policy engine install | Optional Argo CD Application for Kyverno | ⚙️ [`gitops/applications/optional`](gitops/applications/optional) |
+| Monitoring stack install | Optional Argo CD Application for kube-prometheus-stack | ⚙️ verified live [`gitops/applications/optional`](gitops/applications/optional) |
+| Policy engine install | Optional Argo CD Application for Kyverno | ⚙️ verified live [`gitops/applications/optional`](gitops/applications/optional) |
 | Event pipeline | Kafka, Spark, object storage | ❌ Future extension, not implemented |
 
 ### Live verification (2026-11-29)
@@ -109,7 +109,11 @@ The core path was exercised on a real local kind cluster, not only validated sta
 - Argo CD reported `streamforge-root` and `streamforge-app` as **Synced / Healthy**;
 - the workload reached `1/1 Running` and `curl /health` returned `{"status": "ok"}`;
 - deleting a Pod triggered Kubernetes self-healing;
-- scaling the Deployment to 3 outside Git was reverted to the committed value by Argo CD.
+- scaling the Deployment to 3 outside Git was reverted to the committed value by Argo CD;
+- kube-prometheus-stack reached **Synced / Healthy**, Grafana loaded the
+  `StreamForge / Workload Health` dashboard and Prometheus loaded all eight StreamForge alert rules;
+- Kyverno `ValidatingPolicy` (CEL) resources loaded; the app passed 4/4 checks and a deliberately
+  non-compliant Pod produced the three expected violations.
 
 Full commands and outputs: [docs/verification.md](docs/verification.md).
 

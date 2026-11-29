@@ -92,16 +92,84 @@ deployment.apps/streamforge-app   1/1     1            1
 
 The two extra Pods were terminated. This confirms `automated.selfHeal: true` is effective.
 
-## 6. Not exercised in this run
+## 6. Observability stack
 
-The following are implemented as manifests but were not installed during this verification:
+Installed through the optional Argo CD Application:
 
-- kube-prometheus-stack (Prometheus, Alertmanager, Grafana) and the dashboard,
-- Kyverno and the audit policies,
-- all troubleshooting scenarios in [troubleshooting.md](troubleshooting.md).
+```bash
+kubectl apply -f gitops/applications/optional/kube-prometheus-stack.yaml
+kubectl apply -f observability/alerts/streamforge-alerts.yaml
+kubectl apply -f observability/grafana/dashboards/streamforge-dashboard.yaml
+```
 
-They are opt-in by design (resource footprint) and documented separately. This log only claims what was
-actually run.
+Result: the `kube-prometheus-stack` Application reached **Synced / Healthy**; Prometheus, Alertmanager,
+Grafana, kube-state-metrics, node-exporter and the operator were all Running.
+
+Grafana API check (v13.3.2):
+
+```json
+{
+  "database": "ok",
+  "version": "13.3.2"
+}
+```
+
+Dashboard lookup:
+
+```json
+[{"uid":"streamforge-workload","title":"StreamForge / Workload Health","type":"dash-db"}]
+```
+
+Prometheus checks:
+
+- all eight `StreamForge*` rules are loaded and `inactive` (`health: ok`) on a healthy workload;
+- live query `kube_deployment_status_replicas_available{namespace="streamforge",deployment="streamforge-app"}`
+  returns `1`;
+- `Watchdog` and `InfoInhibitor` fire by design; transient pending alerts appeared during the Grafana
+  rollout and resolved.
+
+The application was not modified to expose `/metrics`; the observability stack uses kube-state-metrics
+and cAdvisor as documented in [ADR-0007](decisions/0007-kube-state-metrics-observability.md).
+
+## 7. Kyverno policy audit
+
+Kyverno chart `3.10.0` (Kyverno v1.20) was installed through the optional Application, followed by the
+policies:
+
+```bash
+kubectl apply -f gitops/applications/optional/kyverno.yaml
+kubectl apply -f gitops/applications/optional/kyverno-policies.yaml
+```
+
+Both Applications reached **Synced / Healthy**. The policies use the CEL-based `ValidatingPolicy` API,
+because Kyverno v1.20 rejects the legacy `kyverno.io/v1` `ClusterPolicy` type.
+
+Compliance baseline:
+
+```text
+Deployment streamforge-app    4 pass / 0 fail
+ReplicaSet streamforge-app-*  4 pass / 0 fail
+Pod streamforge-app-*         4 pass / 0 fail
+```
+
+A deliberately non-compliant test Pod (`nginx:latest`, no security context, no resources) produced
+exactly the expected failures:
+
+```text
+disallow-latest-tag | Image must not use the mutable :latest tag.
+require-resource-requests-and-limits | Every container must set resources.requests and resources.limits for cpu and memory.
+require-run-as-non-root | Pods must set spec.securityContext.runAsNonRoot: true.
+```
+
+The test Pod was deleted afterwards; the remaining reports show `4 pass / 0 fail`.
+
+## 8. Not exercised in this run
+
+- The failure scenarios in [troubleshooting.md](troubleshooting.md) other than Pod deletion and drift.
+- Alert delivery to an external receiver (no Slack/email integration is configured).
+- Grafana dashboard visual screenshots; the dashboard and data sources were verified through the APIs.
+
+This log only claims what was actually run.
 
 ## Reproducing
 
