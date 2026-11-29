@@ -169,14 +169,15 @@ with DAG(
         env_vars={
             "OTEL_EXPORTER_OTLP_ENDPOINT": (
                 "http://otel-collector.monitoring.svc.cluster.local:4317"
-            )
+            ),
+            "OTEL_SERVICE_NAME": "streamforge-producer",
         },
         container_resources=k8s_client.V1ResourceRequirements(
             requests={"cpu": "50m", "memory": "64Mi"},
             limits={"cpu": "500m", "memory": "256Mi"},
         ),
         get_logs=True,
-        on_finish_action="keep_pod",
+        on_finish_action="delete_pod",
         startup_timeout_seconds=300,
     )
 
