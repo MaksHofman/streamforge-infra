@@ -1,0 +1,18 @@
+# Kafbat UI (maintained fork of Provectus Kafka UI).
+yamlApplicationConfig:
+  kafka:
+    clusters:
+      - name: streamforge
+        bootstrapServers: streamforge-kafka-kafka-bootstrap.kafka.svc.cluster.local:9092
+  auth:
+    type: disabled
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+service:
+  type: ClusterIP
+  port: 80

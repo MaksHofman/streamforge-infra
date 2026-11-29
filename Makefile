@@ -7,11 +7,13 @@ ARGOCD_NAMESPACE ?= argocd
 KUBECONFORM_IMAGE ?= ghcr.io/yannh/kubeconform:v0.6.7
 CHART ?= helm/streamforge-app
 RELEASE ?= streamforge-app
+PROFILE ?= data
 
 .DEFAULT_GOAL := help
 
 .PHONY: help bootstrap cluster-recreate cluster-up cluster-down argocd-install status logs \
-	app-port-forward argocd-port-forward lint template validate teardown
+	app-port-forward argocd-port-forward lint template validate teardown \
+	data-preflight data-secrets data-up data-down data-nuke data-status data-port-forward data-logs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -56,7 +58,7 @@ lint: ## Lint the Helm chart and YAML files
 	helm lint $(CHART)
 	@if command -v yamllint >/dev/null 2>&1; then \
 		yamllint -d '{extends: default, rules: {line-length: disable, document-start: disable, truthy: {check-keys: false}, new-line-at-end-of-file: {level: warning}}}' \
-			infra helm/streamforge-app/Chart.yaml helm/streamforge-app/values.yaml gitops observability security .github; \
+			infra helm/streamforge-app/Chart.yaml helm/streamforge-app/values.yaml gitops observability security data .github; \
 	else \
 		echo "yamllint not installed; skipping YAML lint (CI still runs it)."; \
 	fi
@@ -69,10 +71,42 @@ validate: ## Render the chart and validate Kubernetes manifests with kubeconform
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -
 	@for f in infra/namespaces/*.yaml; do echo '---'; cat "$$f"; done | \
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -
-	@for f in gitops/bootstrap/root-app.yaml gitops/applications/*.yaml gitops/applications/optional/*.yaml; do echo '---'; cat "$$f"; done | \
+	@for f in gitops/bootstrap/*.yaml gitops/applications/*.yaml gitops/applications/optional/*.yaml gitops/applications/data-platform/*.yaml; do echo '---'; cat "$$f"; done | \
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -ignore-missing-schemas -
-	@for f in security/policies/*.yaml observability/alerts/*.yaml observability/grafana/dashboards/*.yaml; do echo '---'; cat "$$f"; done | \
+	@for f in data/kafka/*.yaml data/postgres/*.yaml data/airflow/rbac/*.yaml security/policies/*.yaml observability/alerts/*.yaml observability/grafana/dashboards/*.yaml; do echo '---'; cat "$$f"; done | \
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -ignore-missing-schemas -
+
+data-preflight: ## Check memory, disk, Kubernetes version and data images
+	PROFILE=$(PROFILE) bash ./scripts/data-preflight.sh
+
+data-secrets: ## Create local data-platform secrets (never in Git)
+	bash ./scripts/data-secrets.sh
+
+data-up: ## Bring up Kafka, PostgreSQL, S3, Spark Operator and Kafka UI
+	PROFILE=$(PROFILE) bash ./scripts/data-up.sh
+
+data-down: ## Remove data Applications but keep PVCs/namespaces
+	bash ./scripts/data-down.sh
+
+data-nuke: ## Destructive: remove data Applications, namespaces and PVCs
+	CONFIRM=$${CONFIRM:-} bash ./scripts/data-nuke.sh
+
+data-status: ## Show data platform components
+	kubectl -n kafka get kafka,kafkanodepool,kafkatopic,pods || true
+	@echo ""
+	kubectl -n database get cluster,pods,pvc || true
+	@echo ""
+	kubectl -n storage get pods,svc,pvc || true
+	@echo ""
+	kubectl -n spark get deploy,pods || true
+	@echo ""
+	kubectl -n airflow get deploy,pods || true
+
+data-port-forward: ## Forward Airflow, Kafka UI, SeaweedFS S3 and Grafana
+	bash ./scripts/data-port-forward.sh
+
+data-logs: ## Follow data platform logs (Kafka/Airflow/Spark)
+	kubectl -n kafka logs -l strimzi.io/name=streamforge-kafka-kafka --tail=50 -f || true
 
 teardown: ## Delete the kind cluster
 	bash ./scripts/teardown-local.sh

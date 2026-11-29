@@ -1,0 +1,11 @@
+# Strimzi Kafka Operator — local demo values.
+# The operator runs in the kafka namespace and watches only that namespace.
+replicas: 1
+logLevel: INFO
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi

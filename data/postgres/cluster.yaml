@@ -1,0 +1,32 @@
+# PostgreSQL metadata database for Airflow.
+# The application user/password secret is created by scripts/data-secrets.sh
+# and is never committed to Git.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: streamforge-pg
+  namespace: database
+  labels:
+    app.kubernetes.io/part-of: streamforge
+    app.kubernetes.io/component: data-platform
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.6
+  storage:
+    size: 2Gi
+    storageClass: standard
+  bootstrap:
+    initdb:
+      database: airflow
+      owner: airflow
+      secret:
+        name: airflow-pg-credentials
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  monitoring:
+    enablePodMonitor: true

@@ -1,0 +1,32 @@
+# SeaweedFS all-in-one mode: master, volume, filer and S3 gateway in one pod.
+# MinIO CE was retired, so SeaweedFS provides the local S3-compatible endpoint.
+# Auth is disabled for the local demo; Spark/boto3 use the dummy secret.
+master:
+  enabled: false
+volume:
+  enabled: false
+filer:
+  enabled: false
+s3:
+  enabled: false
+
+allInOne:
+  enabled: true
+  replicas: 1
+  data:
+    type: persistentVolumeClaim
+    size: 5Gi
+    storageClass: standard
+  s3:
+    enabled: true
+    port: 8333
+    enableAuth: false
+    createBuckets:
+      - name: streamforge
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
