@@ -66,10 +66,13 @@ jobs:
           IMAGE="$(printf '%s\n' "${{ steps.meta.outputs.tags }}" | head -n1)"
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/work" \
+            -w /work \
             aquasec/trivy:0.76.1 image \
             --severity CRITICAL \
             --exit-code 1 \
             --ignore-unfixed \
+            --ignorefile /work/.trivyignore \
             "$IMAGE"
 
       - name: Push image

@@ -47,6 +47,23 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
   aquasec/trivy:0.76.1 image --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL streamforge-app:local
 ```
 
+## 3. Data pipeline images — `data-v*` tags
+
+`.github/workflows/data-images.yml` builds the three optional data images and scans each **before**
+pushing to GHCR:
+
+| Image | Base | Notes |
+|---|---|---|
+| `streamforge-data-events` | `python:3.12-slim` | application code owned by this repo |
+| `streamforge-data-spark` | `apache/spark:4.0.1` | upstream Spark JARs plus Kafka/S3 connectors |
+| `streamforge-data-airflow` | `apache/airflow:3.2.2` | OS/Python packages upgraded in the Dockerfile |
+
+The gate is CRITICAL with `--ignore-unfixed`, same as the app pipeline. `.trivyignore` contains reviewed
+exceptions for upstream Spark 4.0.1 JARs and the Airflow 3.2.2 core CVE; every exception has a
+justification and is tracked in [ADR-0010](../../docs/decisions/0010-data-image-publishing.md). A new
+CRITICAL CVE is not silently ignored — it fails the build until it is either fixed or explicitly
+reviewed.
+
 ## What the scans do not cover
 
 - **No application dependency audit beyond the image.** The app has no third-party dependencies, so this

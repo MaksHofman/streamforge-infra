@@ -41,6 +41,9 @@ image. The exception is scoped and documented here rather than silently changing
 - Publishing is a deliberate extra step (`git tag data-v0.1.0 && git push origin data-v0.1.0`).
 - The Spark image is large (Spark base plus connectors), so pushes take longer.
 - A three-image matrix adds CI complexity that a single app image does not have.
+- `.trivyignore` contains reviewed exceptions for upstream Spark 4.0.1 JARs and the Airflow 3.2.2 core
+  CVE. The Airflow Dockerfile upgrades OS/Python packages and removes an unused nested `uv` tool env;
+  the remaining Spark exceptions should be revisited when Spark is upgraded as a unit.
 
 **Neutral**
 

@@ -1,0 +1,23 @@
+# Trivy image scan exceptions.
+#
+# Each entry must be reviewed and justified. Prefer upgrading the base image or
+# the affected package over adding an exception.
+
+# --- Apache Spark 4.0.1 upstream dependencies -------------------------------
+# These CVEs are in the Spark distribution's own JARs, not in code owned by this
+# repository. The batch job reads trusted JSON from Kafka and runs for a few
+# minutes with one executor; it does not expose these libraries to untrusted
+# input. Upgrade Spark as a unit when the Spark Operator/connector compatibility
+# is verified. Tracked in ADR-0010.
+CVE-2026-75595   # netty-handler
+CVE-2024-47561   # avro
+CVE-2022-46337   # derby
+CVE-2025-14813   # bouncycastle
+CVE-2026-8763    # bouncycastle
+CVE-2025-12383   # jersey-client
+
+# --- Airflow ----------------------------------------------------------------
+# Airflow 3.2.2 core: unsafe serialized DAG deserialization. Fixed in Airflow
+# 3.3.0, but the Apache Airflow Helm chart pinned by this project ships 3.2.2.
+# The DAG bundle is produced from this Git repository and is not user-supplied.
+CVE-2026-33264

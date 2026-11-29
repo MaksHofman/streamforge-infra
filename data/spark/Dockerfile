@@ -2,6 +2,11 @@ FROM apache/spark:4.0.1
 
 USER root
 
+# Pull patched OS packages from the base distribution before adding connectors.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
 # Pin the Kafka and S3 connectors and their runtime dependencies so the job
 # never downloads packages at runtime.
 ADD https://repo1.maven.org/maven2/org/apache/spark/spark-sql-kafka-0-10_2.13/4.0.1/spark-sql-kafka-0-10_2.13-4.0.1.jar /opt/spark/jars/
