@@ -4,8 +4,9 @@ replicas: 1
 logLevel: INFO
 resources:
   requests:
-    cpu: 50m
-    memory: 128Mi
-  limits:
-    cpu: 250m
+    cpu: 100m
     memory: 256Mi
+  limits:
+    cpu: 500m
+    # Strimzi uses -XX:MaxRAMPercentage=20; 256Mi was too small (OOM).
+    memory: 1Gi

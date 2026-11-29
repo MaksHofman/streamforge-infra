@@ -9,7 +9,8 @@ resources:
   limits:
     cpu: 250m
     memory: 256Mi
+# PodMonitor requires the monitoring.coreos.com CRD. The data stack must be
+# installable without kube-prometheus-stack, so monitoring is added later by
+# Observability+.
 monitoring:
-  podMonitorEnabled: true
-  podMonitorAdditionalLabels:
-    release: kube-prometheus-stack
+  podMonitorEnabled: false
