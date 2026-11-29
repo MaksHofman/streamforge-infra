@@ -1,0 +1,101 @@
+# Apache Airflow 3.2.2 — local demo values.
+# KubernetesExecutor avoids Redis/Celery; PostgreSQL is the external CNPG cluster.
+executor: KubernetesExecutor
+airflowVersion: "3.2.2"
+
+images:
+  airflow:
+    repository: ghcr.io/makshofman/streamforge-data-airflow
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  useDefaultImageForMigration: false
+
+postgresql:
+  enabled: false
+redis:
+  enabled: false
+flower:
+  enabled: false
+
+data:
+  metadataSecretName: airflow-metadata
+fernetKeySecretName: airflow-fernet-key
+apiSecretKeySecretName: airflow-api-secret-key
+jwtSecretName: airflow-jwt-secret
+
+dags:
+  persistence:
+    enabled: false
+  gitSync:
+    enabled: true
+    repo: https://github.com/MaksHofman/streamforge-infra.git
+    branch: main
+    subPath: data/airflow/dags
+    depth: 1
+    wait: 5
+
+apiServer:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+scheduler:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+dagProcessor:
+  enabled: true
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi
+
+triggerer:
+  enabled: false
+workers:
+  replicas: 0
+
+statsd:
+  enabled: true
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+config:
+  kubernetes_executor:
+    namespace: airflow
+    worker_container_repository: ghcr.io/makshofman/streamforge-data-airflow
+    worker_container_tag: "0.1.0"
+
+env:
+  - name: AIRFLOW_CONN_KUBERNETES_DEFAULT
+    value: '{"conn_type":"kubernetes","extra":{"in_cluster":true}}'
+  - name: KAFKA_BOOTSTRAP
+    value: streamforge-kafka-kafka-bootstrap.kafka.svc.cluster.local:9092
+  - name: S3_ENDPOINT
+    value: http://seaweedfs-all-in-one.storage.svc.cluster.local:8333
+  - name: S3_BUCKET
+    value: streamforge
+  - name: SPARK_IMAGE
+    value: ghcr.io/makshofman/streamforge-data-spark:0.1.0
+  - name: SPARK_NAMESPACE
+    value: spark
