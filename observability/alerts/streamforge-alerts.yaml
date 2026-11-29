@@ -1,0 +1,168 @@
+# PrometheusRule for the streamforge-app workload.
+# Signals come from kube-state-metrics and cAdvisor; the application exposes no /metrics endpoint.
+#
+# Apply after kube-prometheus-stack is installed:
+#   kubectl apply -f observability/alerts/streamforge-alerts.yaml
+#
+# The `release` label must match the Prometheus rule selector
+# (kube-prometheus-stack defaults to release: kube-prometheus-stack).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: streamforge-workload
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: streamforge-alerts
+    app.kubernetes.io/part-of: streamforge
+    app.kubernetes.io/component: observability
+spec:
+  groups:
+    - name: streamforge.workload.availability
+      rules:
+        - alert: StreamForgeDeploymentUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="streamforge",
+              deployment="streamforge-app"
+            } < 1
+          for: 5m
+          labels:
+            severity: critical
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app has no available replicas"
+            description: >-
+              The Deployment has reported fewer than one available replica for five minutes.
+              Check Pod status, image pull events and node capacity.
+
+        - alert: StreamForgeReplicasMismatch
+          expr: |
+            kube_deployment_spec_replicas{
+              namespace="streamforge",
+              deployment="streamforge-app"
+            } != kube_deployment_status_replicas_available{
+              namespace="streamforge",
+              deployment="streamforge-app"
+            }
+          for: 10m
+          labels:
+            severity: warning
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app desired and available replicas differ"
+            description: >-
+              The Deployment has not converged on its desired replica count for ten minutes.
+              Inspect rollout status, pending Pods and resource pressure.
+
+        - alert: StreamForgePodNotReady
+          expr: |
+            kube_pod_status_ready{
+              namespace="streamforge",
+              condition="true"
+            } == 0
+          for: 5m
+          labels:
+            severity: warning
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app Pod {{ $labels.pod }} is not ready"
+            description: >-
+              A Pod has been running but not Ready for five minutes. The readiness probe is
+              failing, so the Pod is excluded from Service endpoints.
+
+        - alert: StreamForgePodPending
+          expr: |
+            kube_pod_status_phase{
+              namespace="streamforge",
+              phase="Pending"
+            } == 1
+          for: 10m
+          labels:
+            severity: warning
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app Pod {{ $labels.pod }} is pending"
+            description: >-
+              A Pod has been pending for ten minutes: unschedulable, missing resources, or
+              waiting on an image pull.
+
+        - alert: StreamForgePodUnschedulable
+          expr: |
+            kube_pod_status_unschedulable{namespace="streamforge"} > 0
+          for: 10m
+          labels:
+            severity: critical
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app Pod {{ $labels.pod }} cannot be scheduled"
+            description: >-
+              The scheduler cannot place the Pod. Check node allocatable resources and
+              whether the requests exceed what the kind node can provide.
+
+    - name: streamforge.workload.runtime
+      rules:
+        - alert: StreamForgePodRestarting
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="streamforge"}[15m]) > 3
+          for: 0m
+          labels:
+            severity: warning
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app Pod {{ $labels.pod }} is restarting repeatedly"
+            description: >-
+              More than three container restarts in fifteen minutes. Check the previous
+              container logs and termination reason (OOMKilled, probe failure, crash).
+
+        - alert: StreamForgeHighMemoryUsage
+          expr: |
+            (
+              sum by (pod) (
+                container_memory_working_set_bytes{
+                  namespace="streamforge",
+                  container="streamforge-app",
+                  image!=""
+                }
+              )
+              /
+              sum by (pod) (
+                kube_pod_container_resource_limits{
+                  namespace="streamforge",
+                  container="streamforge-app",
+                  resource="memory"
+                }
+              )
+            ) > 0.9
+          for: 10m
+          labels:
+            severity: warning
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app Pod {{ $labels.pod }} is near its memory limit"
+            description: >-
+              Working set is above 90% of the container memory limit for ten minutes.
+              The next spike can result in an OOM kill.
+
+        - alert: StreamForgeCPUThrottling
+          expr: |
+            (
+              sum(rate(container_cpu_cfs_throttled_periods_total{
+                namespace="streamforge",
+                container="streamforge-app"
+              }[5m]))
+              /
+              sum(rate(container_cpu_cfs_periods_total{
+                namespace="streamforge",
+                container="streamforge-app"
+              }[5m]))
+            ) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+            service: streamforge-app
+          annotations:
+            summary: "streamforge-app is CPU-throttled"
+            description: >-
+              More than half of CPU periods are throttled for ten minutes. Raise the CPU
+              limit or investigate a runaway loop.
