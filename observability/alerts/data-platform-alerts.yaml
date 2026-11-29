@@ -1,0 +1,149 @@
+# Alerts for the optional data platform. Signals come from kube-state-metrics,
+# the Strimzi metrics sidecar/exporter, CNPG and the Airflow statsd exporter.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: streamforge-data-platform
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: streamforge
+    app.kubernetes.io/component: observability
+spec:
+  groups:
+    - name: streamforge.data-platform.availability
+      rules:
+        - alert: KafkaBrokerNotReady
+          expr: |
+            sum(kube_pod_status_ready{
+              namespace="kafka",
+              pod=~"streamforge-kafka-dual-role-.*",
+              condition="true"
+            }) < 1
+          for: 5m
+          labels:
+            severity: critical
+            service: kafka
+          annotations:
+            summary: "Kafka broker is not ready"
+            description: "No Kafka broker pod has been ready for five minutes."
+
+        - alert: KafkaExporterNotReady
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="kafka",
+              deployment="streamforge-kafka-kafka-exporter"
+            } < 1
+          for: 5m
+          labels:
+            severity: warning
+            service: kafka
+          annotations:
+            summary: "Kafka exporter is unavailable"
+            description: "Kafka consumer lag metrics are not being exported."
+
+        - alert: AirflowSchedulerUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="airflow",
+              deployment="airflow-scheduler"
+            } < 1
+          for: 5m
+          labels:
+            severity: critical
+            service: airflow
+          annotations:
+            summary: "Airflow scheduler has no available replicas"
+            description: "DAGs will not be scheduled until the scheduler returns."
+
+        - alert: AirflowDagProcessorUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="airflow",
+              deployment="airflow-dag-processor"
+            } < 1
+          for: 5m
+          labels:
+            severity: warning
+            service: airflow
+          annotations:
+            summary: "Airflow dag-processor is unavailable"
+            description: "DAG changes will not be parsed until the dag-processor returns."
+
+        - alert: SeaweedFSNotReady
+          expr: |
+            kube_pod_status_ready{
+              namespace="storage",
+              pod=~"seaweedfs-all-in-one-.*",
+              condition="true"
+            } == 0
+          for: 5m
+          labels:
+            severity: critical
+            service: seaweedfs
+          annotations:
+            summary: "SeaweedFS S3 gateway is not ready"
+            description: "Spark jobs cannot write Parquet output while the object store is down."
+
+        - alert: PostgresNotReady
+          expr: |
+            kube_pod_status_ready{
+              namespace="database",
+              pod=~"streamforge-pg-.*",
+              condition="true"
+            } == 0
+          for: 5m
+          labels:
+            severity: critical
+            service: postgres
+          annotations:
+            summary: "PostgreSQL metadata database is not ready"
+            description: "Airflow cannot run without the metadata database."
+
+        - alert: DataPlatformPodRestarting
+          expr: |
+            increase(kube_pod_container_status_restarts_total{
+              namespace=~"kafka|airflow|spark|storage|database"
+            }[15m]) > 3
+          for: 0m
+          labels:
+            severity: warning
+            service: data-platform
+          annotations:
+            summary: "Data platform Pod {{ $labels.pod }} is restarting"
+            description: "More than three restarts in fifteen minutes in namespace {{ $labels.namespace }}."
+
+        - alert: KafkaConsumerLagHigh
+          expr: |
+            sum(kafka_consumergroup_lag) > 1000
+          for: 10m
+          labels:
+            severity: warning
+            service: kafka
+          annotations:
+            summary: "Kafka consumer lag is high"
+            description: >-
+              Aggregate consumer lag is above 1000 for ten minutes. In this demo
+              the lag should return to zero after the Spark batch consumes the topic.
+
+        - alert: LokiTargetDown
+          expr: |
+            up{job=~"loki.*"} == 0
+          for: 10m
+          labels:
+            severity: warning
+            service: loki
+          annotations:
+            summary: "Loki target is down"
+            description: "Prometheus cannot scrape Loki."
+
+        - alert: TempoTargetDown
+          expr: |
+            up{job=~"tempo.*"} == 0
+          for: 10m
+          labels:
+            severity: warning
+            service: tempo
+          annotations:
+            summary: "Tempo target is down"
+            description: "Prometheus cannot scrape Tempo."

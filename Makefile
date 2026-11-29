@@ -13,7 +13,8 @@ PROFILE ?= data
 
 .PHONY: help bootstrap cluster-recreate cluster-up cluster-down argocd-install status logs \
 	app-port-forward argocd-port-forward lint template validate teardown \
-	data-preflight data-secrets data-up data-down data-nuke data-status data-port-forward data-logs
+	data-preflight data-secrets data-up data-down data-nuke data-status data-port-forward data-logs \
+	data-run data-full-up data-full-down obs-plus-up obs-plus-down obs-plus-status
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -107,6 +108,26 @@ data-port-forward: ## Forward Airflow, Kafka UI, SeaweedFS S3 and Grafana
 
 data-logs: ## Follow data platform logs (Kafka/Airflow/Spark)
 	kubectl -n kafka logs -l strimzi.io/name=streamforge-kafka-kafka --tail=50 -f || true
+
+data-run: ## Trigger one end-to-end Airflow DAG run
+	kubectl -n airflow exec deploy/airflow-api-server -c api-server -- airflow dags trigger orders_pipeline
+
+obs-plus-up: ## Install metrics-server, Loki, Tempo, OTel, Fluent Bit and dashboards
+	bash ./scripts/observability-plus-up.sh
+
+obs-plus-down: ## Remove Observability+ Applications (keeps PVCs)
+	bash ./scripts/observability-plus-down.sh
+
+obs-plus-status: ## Show Observability+ components
+	kubectl -n argocd get applications | grep -E 'loki|tempo|otel|fluent|metrics|observability' || true
+	@echo ""
+	kubectl -n monitoring get pods,svc || true
+	@echo ""
+	kubectl -n kube-system get deploy/metrics-server || true
+
+data-full-up: data-up obs-plus-up ## Data platform + Observability+
+
+data-full-down: data-down obs-plus-down ## Remove both optional stacks (keeps PVCs)
 
 teardown: ## Delete the kind cluster
 	bash ./scripts/teardown-local.sh

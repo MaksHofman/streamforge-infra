@@ -1,0 +1,10 @@
+# metrics-server for kubectl top and node/pod capacity visibility on kind.
+args:
+  - --kubelet-insecure-tls
+resources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    cpu: 100m
+    memory: 128Mi

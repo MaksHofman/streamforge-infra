@@ -166,6 +166,11 @@ with DAG(
             "{{ sanitize_run_id(run_id) }}",
         ],
         service_account_name="airflow-worker",
+        env_vars={
+            "OTEL_EXPORTER_OTLP_ENDPOINT": (
+                "http://otel-collector.monitoring.svc.cluster.local:4317"
+            )
+        },
         container_resources=k8s_client.V1ResourceRequirements(
             requests={"cpu": "50m", "memory": "64Mi"},
             limits={"cpu": "500m", "memory": "256Mi"},

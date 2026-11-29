@@ -21,6 +21,9 @@ grafana:
     dashboards:
       enabled: true
       searchNamespace: ALL
+    datasources:
+      enabled: true
+      searchNamespace: ALL
   resources:
     requests:
       cpu: 50m

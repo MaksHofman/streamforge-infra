@@ -1,0 +1,17 @@
+# Tempo single binary, local filesystem, 24h retention.
+replicas: 1
+tempo:
+  retention: 24h
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+persistence:
+  enabled: true
+  size: 2Gi
+  storageClass: standard
+serviceMonitor:
+  enabled: false
