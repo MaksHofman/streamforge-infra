@@ -163,7 +163,7 @@ with DAG(
             limits={"cpu": "500m", "memory": "256Mi"},
         ),
         get_logs=True,
-        on_finish_action="delete_pod",
+        on_finish_action="keep_pod",
         startup_timeout_seconds=300,
     )
 

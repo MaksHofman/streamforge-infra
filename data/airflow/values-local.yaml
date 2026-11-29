@@ -99,6 +99,9 @@ config:
     namespace: airflow
     worker_container_repository: ghcr.io/makshofman/streamforge-data-airflow
     worker_container_tag: "0.1.0"
+    # Keep task pods for local debugging; revert to true for a long-running demo.
+    delete_worker_pods: "False"
+    delete_worker_pods_on_failure: "False"
 
 env:
   - name: AIRFLOW_CONN_KUBERNETES_DEFAULT
