@@ -18,7 +18,7 @@ help: ## Show available targets
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
 
 bootstrap: ## Create cluster, install Argo CD and apply the root Application
-	./scripts/bootstrap-local.sh
+	bash ./scripts/bootstrap-local.sh
 
 cluster-up: ## Create the kind cluster only
 	kind create cluster --config infra/kind/kind-config.yaml
@@ -70,4 +70,4 @@ validate: ## Render the chart and validate Kubernetes manifests with kubeconform
 		docker run --rm -i $(KUBECONFORM_IMAGE) -strict -summary -ignore-missing-schemas -
 
 teardown: ## Delete the kind cluster
-	./scripts/teardown-local.sh
+	bash ./scripts/teardown-local.sh

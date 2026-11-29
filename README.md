@@ -171,7 +171,7 @@ git push origin v0.1.0
 make bootstrap
 ```
 
-No `make`? Run the script directly: `./scripts/bootstrap-local.sh`.
+No `make`? Run the script directly: `bash scripts/bootstrap-local.sh`.
 
 The script creates the kind cluster, installs Argo CD, applies the namespace and the root Application,
 and waits for Argo CD to become available. Then:
