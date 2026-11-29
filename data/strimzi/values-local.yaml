@@ -7,16 +7,14 @@ resources:
     cpu: 100m
     memory: 256Mi
   limits:
-    cpu: 500m
+    cpu: "1"
     # Strimzi uses -XX:MaxRAMPercentage=20; 256Mi was too small (OOM).
     memory: 1Gi
+# The chart only exposes initialDelaySeconds and periodSeconds for these probes;
+# a higher CPU limit gives the operator headroom under Spark/Airflow load.
 livenessProbe:
   initialDelaySeconds: 30
   periodSeconds: 30
-  timeoutSeconds: 5
-  failureThreshold: 5
 readinessProbe:
   initialDelaySeconds: 15
   periodSeconds: 30
-  timeoutSeconds: 5
-  failureThreshold: 5
