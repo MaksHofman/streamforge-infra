@@ -24,3 +24,8 @@ data/**/*.secret.yaml
 .idea/
 .vscode/
 *.swp
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+.pytest_cache/
